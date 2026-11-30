@@ -43,7 +43,7 @@ Install directly from crates.io:
 cargo install flux9s
 ```
 
-Needs a Rust toolchain (1.89 or later).
+Needs a Rust toolchain (1.95 or later).
 {{% /blocks/feature %}}
 {{< /blocks/section >}}
 
@@ -77,7 +77,7 @@ The binary will be available at `target/release/flux9s`.
 
 {{% alert title="Prerequisites" color="info" %}}
 
-- **Rust 1.89+** (if compiling from source)
+- **Rust 1.95+** (if compiling from source)
 - **Kubernetes cluster** with Flux 2.2 or later installed ([tested versions](/user-guide/flux-resources/#flux-versions))
 - **kubeconfig** configured to access your cluster
 {{% /alert %}}
