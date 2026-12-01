@@ -30,7 +30,7 @@ jobs:
           fetch-depth: 0  # Needed for git info
 
       - name: Setup Hugo
-        uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
+        uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3.3.0
         with:
           # Pinned, not 'latest': a breaking Hugo release must not be able to
           # break the docs build unannounced. Dependabot cannot track an action
@@ -40,7 +40,7 @@ jobs:
           extended: true
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.21'
           # The Go module lives in docs/, not the repo root — without this the
