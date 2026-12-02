@@ -292,6 +292,7 @@ impl ClusterSession {
                     key,
                     ResourceInfo {
                         api_group: None,
+                        native_health: None,
                         name,
                         namespace: ns,
                         resource_type,

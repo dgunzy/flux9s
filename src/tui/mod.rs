@@ -1218,6 +1218,7 @@ pub async fn run_tui_with_async_init(
                                 key.clone(),
                                 crate::watcher::ResourceInfo {
                                     api_group: None,
+                                    native_health: None,
                                     name,
                                     namespace: ns,
                                     resource_type,

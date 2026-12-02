@@ -67,6 +67,7 @@ fn create_test_app(read_only: bool) -> App {
 fn add_resource(app: &mut App) {
     let resource = ResourceInfo {
         api_group: None,
+        native_health: None,
         name: "my-kustomization".to_string(),
         namespace: "flux-system".to_string(),
         resource_type: "Kustomization".to_string(),
@@ -94,6 +95,7 @@ fn add_resource(app: &mut App) {
 fn add_helm_release(app: &mut App) {
     let resource = ResourceInfo {
         api_group: None,
+        native_health: None,
         name: "podinfo".to_string(),
         namespace: "apps".to_string(),
         resource_type: "HelmRelease".to_string(),
@@ -280,6 +282,7 @@ fn table_command_suspended_filters_to_suspended_resources() {
     add_resource(&mut app);
     let suspended = ResourceInfo {
         api_group: None,
+        native_health: None,
         name: "paused".to_string(),
         namespace: "flux-system".to_string(),
         resource_type: "Kustomization".to_string(),
@@ -2808,6 +2811,7 @@ fn discover_command_toggles_discovery_and_purges_kinds() {
         key.clone(),
         ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "widget".to_string(),
             namespace: "default".to_string(),
             resource_type: "DiscoverToggleTest".to_string(),
@@ -5091,6 +5095,45 @@ fn a_mixed_list_shows_flux_and_kubernetes_rows_together() {
         "only the kinds given (no HelmRelease); Flux kinds first, as given"
     );
     assert_eq!(app.view_state.kind_filter.single(), None, "shared columns");
+}
+
+/// A mixed list keeps the kstatus word on Kubernetes rows while READY stays
+/// the collapsed true/false that `:healthy` relies on (#304). The Flux row
+/// keeps its own ready/suspended path.
+#[test]
+fn mixed_kubernetes_rows_keep_the_kstatus_word_in_status() {
+    use crate::kube::object_status::ObjectHealth;
+    let mut app = create_test_app(false);
+    add_resource(&mut app); // Kustomization flux-system/my-kustomization
+    mix_in(
+        &mut app,
+        "ks,deploy",
+        kind("apps", "Deployment", "deployments"),
+        &[
+            ("flux-system", "rolling", ObjectHealth::InProgress),
+            ("flux-system", "broken", ObjectHealth::Failed),
+            ("flux-system", "stopping", ObjectHealth::Terminating),
+        ],
+    );
+
+    let rows = app.get_filtered_resources();
+    let by_name = |name: &str| rows.iter().find(|r| r.name == name).unwrap();
+
+    for (name, health) in [
+        ("rolling", ObjectHealth::InProgress),
+        ("broken", ObjectHealth::Failed),
+        ("stopping", ObjectHealth::Terminating),
+    ] {
+        let row = by_name(name);
+        assert_eq!(row.native_health, Some(health), "{name}");
+        assert_eq!(row.ready, Some(false), "{name}: READY stays collapsed");
+        assert!(!row.is_healthy(), "{name}: :healthy must not include it");
+    }
+
+    // The Flux row in the same list still has no kstatus health.
+    let kustomization = by_name("my-kustomization");
+    assert_eq!(kustomization.native_health, None);
+    assert_eq!(kustomization.ready, Some(true));
 }
 
 /// Keys follow the selected row: Flux operations on a Flux row, the
