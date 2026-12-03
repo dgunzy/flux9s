@@ -271,9 +271,19 @@ pub fn render_resource_list(
                     let text = fit(text, *width);
                     match *col {
                         "STATUS" => {
-                            let (_, color) =
-                                get_status_indicator(r.ready, r.suspended, theme, no_icons);
-                            Cell::from(Span::styled(text, Style::default().fg(color)))
+                            let style = match r.native_health {
+                                Some(health) => {
+                                    crate::tui::views::inventory::health_style(health, theme)
+                                }
+                                None => Style::default().fg(get_status_indicator(
+                                    r.ready,
+                                    r.suspended,
+                                    theme,
+                                    no_icons,
+                                )
+                                .1),
+                            };
+                            Cell::from(Span::styled(text, style))
                         }
                         "NAME" if favorite => Cell::from(Span::styled(
                             text,
@@ -323,9 +333,14 @@ fn cell_text(
         None => "?",
     };
     match col {
-        "STATUS" => get_status_indicator(r.ready, r.suspended, theme, no_icons)
-            .0
-            .to_string(),
+        "STATUS" => match r.native_health {
+            // A Kubernetes row keeps the kstatus word (#304); READY stays the
+            // collapsed true/false that `:healthy` relies on.
+            Some(health) => health.label().to_string(),
+            None => get_status_indicator(r.ready, r.suspended, theme, no_icons)
+                .0
+                .to_string(),
+        },
         "NAMESPACE" => r.namespace.clone(),
         "NAME" => {
             let key = crate::watcher::ResourceKey::new(&r.resource_type, &r.namespace, &r.name)
@@ -453,6 +468,7 @@ mod tests {
     fn resource(kind: &str, name: &str, message: &str) -> ResourceInfo {
         ResourceInfo {
             api_group: None,
+            native_health: None,
             name: name.into(),
             namespace: "flux-system".into(),
             resource_type: kind.into(),
@@ -500,6 +516,36 @@ mod tests {
 
     fn applied() -> String {
         format!("Applied revision: {REVISION}")
+    }
+
+    #[test]
+    fn kubernetes_rows_show_the_kstatus_word_in_status() {
+        use crate::kube::object_status::ObjectHealth;
+
+        let mut row = resource("Deployment", "web", "");
+        let status = |row: &ResourceInfo| {
+            cell_text(
+                "STATUS",
+                row,
+                &HashMap::new(),
+                &HashSet::new(),
+                &Theme::default(),
+                true,
+            )
+        };
+
+        row.native_health = Some(ObjectHealth::InProgress);
+        assert_eq!(status(&row), "InProgress");
+        row.native_health = Some(ObjectHealth::Failed);
+        assert_eq!(status(&row), "Failed");
+        row.native_health = Some(ObjectHealth::Terminating);
+        assert_eq!(status(&row), "Terminating");
+        row.native_health = Some(ObjectHealth::Current);
+        assert_eq!(status(&row), "Current");
+
+        // Flux rows keep the shared ready/suspended indicator.
+        row.native_health = None;
+        assert_eq!(status(&row), "OK");
     }
 
     #[test]

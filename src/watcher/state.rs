@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
+use crate::kube::object_status::ObjectHealth;
+
 /// A type-safe resource key that identifies a Flux resource.
 ///
 /// Format: `resource_type:namespace:name`
@@ -94,6 +96,9 @@ pub struct ResourceInfo {
     /// `None` for watched Flux resources. With kind, namespace, and name it
     /// identifies the row — TYPE is display text only.
     pub api_group: Option<String>,
+    /// The kstatus health of a Kubernetes row in a mixed Flux list (#304).
+    /// `None` for Flux rows, whose STATUS comes from `ready` / `suspended`.
+    pub native_health: Option<ObjectHealth>,
 }
 
 impl ResourceInfo {
@@ -308,6 +313,7 @@ mod tests {
         let state = ResourceState::new();
         let info = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "test-resource".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -347,6 +353,7 @@ mod tests {
         let state = ResourceState::new();
         let info = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "test-resource".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -382,6 +389,7 @@ mod tests {
         // Add multiple resources of different types
         let kustomization = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "ks1".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -398,6 +406,7 @@ mod tests {
 
         let gitrepo = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "repo1".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::GitRepository.as_str().to_string(),
@@ -414,6 +423,7 @@ mod tests {
 
         let kustomization2 = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "ks2".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -466,6 +476,7 @@ mod tests {
             .to_key_string(),
             ResourceInfo {
                 api_group: None,
+                native_health: None,
                 name: "ks1".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -490,6 +501,7 @@ mod tests {
             .to_key_string(),
             ResourceInfo {
                 api_group: None,
+                native_health: None,
                 name: "ks2".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -514,6 +526,7 @@ mod tests {
             .to_key_string(),
             ResourceInfo {
                 api_group: None,
+                native_health: None,
                 name: "repo1".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::GitRepository.as_str().to_string(),
@@ -555,6 +568,7 @@ mod tests {
             .to_key_string(),
             ResourceInfo {
                 api_group: None,
+                native_health: None,
                 name: "test".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),

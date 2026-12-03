@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Mixed Flux/Kubernetes lists now show the kstatus word (`Current`,
+  `InProgress`, `Failed`, `Terminating`) in STATUS for Kubernetes rows;
+  READY remains the collapsed true/false used by `:healthy` (#304).
+
 ## [1.5.5] - 2026-11-30
 
 ### Changed

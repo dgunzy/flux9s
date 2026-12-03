@@ -942,6 +942,7 @@ mod tests {
 
         let resource = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "test-ks".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -982,6 +983,7 @@ mod tests {
 
         let resource = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "test-resource".to_string(),
             namespace: "flux-system".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -1160,6 +1162,7 @@ mod tests {
 
         let resource = ResourceInfo {
             api_group: None,
+            native_health: None,
             name: "test-kustomization".to_string(),
             namespace: "flux-system".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),

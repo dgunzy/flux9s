@@ -209,8 +209,9 @@ flux9s config set views.shop.apps ks/flux-system/frontend,hr/data/redis
   `flux9s config`) they're noted as unknown, in case they're a typo.
 - **Kubernetes kinds** (`deploy`, `svc`, any CRD the cluster serves) mix in
   with [native resources](/user-guide/native-resources/) on. Their objects
-  join the Flux list with the shared columns — STATUS and READY from their
-  health, MESSAGE — after the Flux kinds, in the order given. Each is
+  join the Flux list with the shared columns — STATUS shows the kstatus word
+  (`Current` / `InProgress` / `Failed` / `Terminating`), READY is true only
+  for `Current`, MESSAGE — after the Flux kinds, in the order given. Each is
   watched only while the list is on screen, in the current namespace. Keys
   follow the selected row: Flux operations on Flux rows; on a Kubernetes row
   its kind's keys (Enter opens a workload's detail, `l` logs, `r` restart,

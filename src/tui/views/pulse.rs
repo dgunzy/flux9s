@@ -349,6 +349,7 @@ mod tests {
     ) -> ResourceInfo {
         ResourceInfo {
             api_group: None,
+            native_health: None,
             name: name.to_string(),
             namespace: "flux-system".to_string(),
             resource_type: kind.to_string(),

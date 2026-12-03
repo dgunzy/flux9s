@@ -66,10 +66,12 @@ pub(crate) fn resolve_native(kind: &NativeKind) -> Option<KindSpec> {
 /// STATUS / READY — only `Current` is ready; in progress, failed,
 /// terminating, or unreadable are not (an unknown READY would count as
 /// healthy, and `:healthy` would keep a rolling Deployment) — its message,
-/// and its age. Flux suspension doesn't apply, so it's never suspended.
+/// and its age. STATUS keeps the kstatus word; READY stays the collapsed
+/// true/false. Flux suspension doesn't apply, so it's never suspended.
 fn as_list_row(spec: &KindSpec, listed: &[&KindSpec], row: &KindRow) -> ResourceInfo {
     ResourceInfo {
         api_group: Some(spec.gvk.group.clone()),
+        native_health: Some(row.health),
         name: row.name.clone(),
         namespace: row.namespace.clone(),
         resource_type: native_type(spec, listed),
