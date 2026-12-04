@@ -99,6 +99,11 @@ pub struct ResourceInfo {
     /// The kstatus health of a Kubernetes row in a mixed Flux list (#304).
     /// `None` for Flux rows, whose STATUS comes from `ready` / `suspended`.
     pub native_health: Option<ObjectHealth>,
+    /// MANAGED-BY text for a row. Flux rows get it from their kustomize/helm
+    /// owner labels; Kubernetes rows from the kind list's resolved manager.
+    /// `None` only when no manager is known. The Flux list renders this
+    /// column only when the kind filter contains Kubernetes kinds (#304).
+    pub managed_by: Option<String>,
 }
 
 impl ResourceInfo {
@@ -314,6 +319,7 @@ mod tests {
         let info = ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "test-resource".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -354,6 +360,7 @@ mod tests {
         let info = ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "test-resource".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -390,6 +397,7 @@ mod tests {
         let kustomization = ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "ks1".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -407,6 +415,7 @@ mod tests {
         let gitrepo = ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "repo1".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::GitRepository.as_str().to_string(),
@@ -424,6 +433,7 @@ mod tests {
         let kustomization2 = ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "ks2".to_string(),
             namespace: "default".to_string(),
             resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -477,6 +487,7 @@ mod tests {
             ResourceInfo {
                 api_group: None,
                 native_health: None,
+                managed_by: None,
                 name: "ks1".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -502,6 +513,7 @@ mod tests {
             ResourceInfo {
                 api_group: None,
                 native_health: None,
+                managed_by: None,
                 name: "ks2".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),
@@ -527,6 +539,7 @@ mod tests {
             ResourceInfo {
                 api_group: None,
                 native_health: None,
+                managed_by: None,
                 name: "repo1".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::GitRepository.as_str().to_string(),
@@ -569,6 +582,7 @@ mod tests {
             ResourceInfo {
                 api_group: None,
                 native_health: None,
+                managed_by: None,
                 name: "test".to_string(),
                 namespace: "default".to_string(),
                 resource_type: FluxResourceKind::Kustomization.as_str().to_string(),

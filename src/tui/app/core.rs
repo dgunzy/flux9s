@@ -1405,6 +1405,7 @@ mod tests {
         crate::watcher::ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: name.to_string(),
             namespace: namespace.to_string(),
             resource_type: resource_type.to_string(),
