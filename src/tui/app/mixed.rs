@@ -9,6 +9,7 @@ use super::core::App;
 use super::state::View;
 use crate::kube::kind_list::{KindListRequest, KindRow, MixedRequest, MixedSnapshot};
 use crate::kube::object_status::ObjectHealth;
+use crate::kube::ownership::managed_by_text;
 use crate::models::FluxResourceKind;
 use crate::models::kind_filter::NativeKind;
 use crate::models::kinds::{Capabilities, Family, KindSpec};
@@ -72,6 +73,7 @@ fn as_list_row(spec: &KindSpec, listed: &[&KindSpec], row: &KindRow) -> Resource
     ResourceInfo {
         api_group: Some(spec.gvk.group.clone()),
         native_health: Some(row.health),
+        managed_by: Some(managed_by_text(&row.ownership, row.resolved.as_ref())),
         name: row.name.clone(),
         namespace: row.namespace.clone(),
         resource_type: native_type(spec, listed),

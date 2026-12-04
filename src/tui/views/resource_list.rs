@@ -139,7 +139,13 @@ pub fn render_resource_list(
             if show_revision {
                 columns.push("REVISION");
             }
-            columns.extend(["SUSPENDED", "READY", "AGE", "MESSAGE"]);
+            columns.extend(["SUSPENDED", "READY"]);
+            // A mixed list shows who manages each row (#304). Keep MESSAGE
+            // last, like the kind list; the plain Flux list stays unchanged.
+            if !kind_filter.native_kinds().is_empty() {
+                columns.push("MANAGED-BY");
+            }
+            columns.extend(["AGE", "MESSAGE"]);
             columns
         }
     };
@@ -364,6 +370,7 @@ fn cell_text(
             .unwrap_or_else(|| "-".to_string()),
         "AGE" => crate::tui::views::helpers::format_age(r.age),
         "MESSAGE" => r.message.clone().unwrap_or_else(|| "-".to_string()),
+        "MANAGED-BY" => r.managed_by.clone().unwrap_or_else(|| "-".to_string()),
         _ => fields.get(col).cloned().unwrap_or_else(|| "-".to_string()),
     }
 }
@@ -469,6 +476,7 @@ mod tests {
         ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: name.into(),
             namespace: "flux-system".into(),
             resource_type: kind.into(),
@@ -546,6 +554,50 @@ mod tests {
         // Flux rows keep the shared ready/suspended indicator.
         row.native_health = None;
         assert_eq!(status(&row), "OK");
+    }
+
+    #[test]
+    fn managed_by_cell_uses_the_row_text() {
+        let mut row = resource("Deployment", "web", "");
+        row.managed_by = Some("Flux hr".into());
+        let managed_by = |row: &ResourceInfo| {
+            cell_text(
+                "MANAGED-BY",
+                row,
+                &HashMap::new(),
+                &HashSet::new(),
+                &Theme::default(),
+                true,
+            )
+        };
+        assert_eq!(managed_by(&row), "Flux hr");
+        row.managed_by = None;
+        assert_eq!(managed_by(&row), "-");
+    }
+
+    #[test]
+    fn managed_by_is_shown_only_in_mixed_lists() {
+        let flux = KindFilter::parse("ks").unwrap();
+        let rows = render(&[resource("Kustomization", "apps", "")], &flux, 160);
+        assert!(
+            !rows.iter().any(|row| row.contains("MANAGED-BY")),
+            "{rows:#?}"
+        );
+
+        let mixed = KindFilter::parse("ks,deploy").unwrap();
+        let rows = render(&[resource("Kustomization", "apps", "")], &mixed, 160);
+        assert!(
+            rows.iter().any(|row| row.contains("MANAGED-BY")),
+            "{rows:#?}"
+        );
+        let header = rows
+            .iter()
+            .find(|row| row.contains("MANAGED-BY"))
+            .expect("MANAGED-BY header");
+        assert!(
+            header.find("MANAGED-BY").unwrap() < header.find("MESSAGE").unwrap(),
+            "MANAGED-BY must come before MESSAGE: {header}"
+        );
     }
 
     #[test]

@@ -320,6 +320,13 @@ pub fn managed_by_text(own: &Ownership, resolved: Option<&Resolved>) -> String {
     }
 }
 
+/// MANAGED-BY text for a watched Flux object from its own labels, if any.
+/// The Flux list stores this on every watched object; the column is only
+/// rendered when the kind filter contains Kubernetes kinds (#304).
+pub fn flux_managed_by(obj: &Value) -> Option<String> {
+    detect_manager(obj).map(|manager| manager.short_label())
+}
+
 /// Managed By text that needs no API calls — `None` when the object has an
 /// owner chain to walk (see [`describe_manager`]). Lets describe render at
 /// once and fill the chain in afterwards.
@@ -776,6 +783,23 @@ mod tests {
             detect_manager(&instance).unwrap().describe(),
             "FluxInstance flux-system/flux"
         );
+    }
+
+    #[test]
+    fn flux_managed_by_uses_the_owner_labels() {
+        let ks = meta(
+            json!({"kustomize.toolkit.fluxcd.io/name": "apps", "kustomize.toolkit.fluxcd.io/namespace": "flux-system"}),
+            json!({}),
+        );
+        assert_eq!(flux_managed_by(&ks).as_deref(), Some("Flux ks"));
+
+        let hr = meta(
+            json!({"helm.toolkit.fluxcd.io/name": "podinfo", "helm.toolkit.fluxcd.io/namespace": "apps"}),
+            json!({}),
+        );
+        assert_eq!(flux_managed_by(&hr).as_deref(), Some("Flux hr"));
+
+        assert_eq!(flux_managed_by(&meta(json!({}), json!({}))), None);
     }
 
     #[test]

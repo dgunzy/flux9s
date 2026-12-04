@@ -30,7 +30,9 @@ When two API groups serve the same name, use `plural.group`
   show everything. A watch keeps the list live while it's on screen.
 - **Columns:** STATUS is kstatus health (the same rules Flux health checks
   use). CRDs add the columns their authors declared — what `kubectl get`
-  shows. MANAGED-BY says what manages each object ([below](#managed-by)).
+  shows. MANAGED-BY says what manages each object ([below](#managed-by)); in
+  a [mixed Flux list](/configuration/#views) it appears only when the list
+  includes Kubernetes kinds.
 - **Keys:** `d` describes, `y` shows YAML (Secret values redacted), `/`
   filters by name or namespace. The footer shows only the keys a kind
   supports:

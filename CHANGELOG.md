@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Mixed Flux/Kubernetes lists show MANAGED-BY when they include Kubernetes
+  kinds: Flux rows use their kustomize/helm owner labels and Kubernetes rows
+  reuse the kind list's manager text (#304).
+
 ### Fixed
 - Mixed Flux/Kubernetes lists now show the kstatus word (`Current`,
   `InProgress`, `Failed`, `Terminating`) in STATUS for Kubernetes rows;

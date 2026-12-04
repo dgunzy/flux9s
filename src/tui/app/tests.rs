@@ -68,6 +68,7 @@ fn add_resource(app: &mut App) {
     let resource = ResourceInfo {
         api_group: None,
         native_health: None,
+        managed_by: None,
         name: "my-kustomization".to_string(),
         namespace: "flux-system".to_string(),
         resource_type: "Kustomization".to_string(),
@@ -96,6 +97,7 @@ fn add_helm_release(app: &mut App) {
     let resource = ResourceInfo {
         api_group: None,
         native_health: None,
+        managed_by: None,
         name: "podinfo".to_string(),
         namespace: "apps".to_string(),
         resource_type: "HelmRelease".to_string(),
@@ -283,6 +285,7 @@ fn table_command_suspended_filters_to_suspended_resources() {
     let suspended = ResourceInfo {
         api_group: None,
         native_health: None,
+        managed_by: None,
         name: "paused".to_string(),
         namespace: "flux-system".to_string(),
         resource_type: "Kustomization".to_string(),
@@ -2812,6 +2815,7 @@ fn discover_command_toggles_discovery_and_purges_kinds() {
         ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "widget".to_string(),
             namespace: "default".to_string(),
             resource_type: "DiscoverToggleTest".to_string(),
@@ -5134,6 +5138,40 @@ fn mixed_kubernetes_rows_keep_the_kstatus_word_in_status() {
     let kustomization = by_name("my-kustomization");
     assert_eq!(kustomization.native_health, None);
     assert_eq!(kustomization.ready, Some(true));
+}
+
+/// Kubernetes rows in a mixed list carry the kind list's MANAGED-BY text
+/// (#304): `managed_by_text` from the row's ownership/resolved chain.
+#[test]
+fn mixed_kubernetes_rows_carry_managed_by() {
+    use crate::kube::object_status::ObjectHealth;
+    use crate::kube::ownership::{Manager, Ownership};
+    use crate::models::FluxResourceKind;
+
+    let mut app = create_test_app(false);
+    add_resource(&mut app);
+    let rows = [("flux-resources", "web", ObjectHealth::Current)];
+    let mut snapshot = mixed_snapshot(vec![(kind("apps", "Deployment", "deployments"), &rows)]);
+    let owner = Ownership::Managed(Manager::Flux {
+        kind: FluxResourceKind::HelmRelease,
+        namespace: "flux-resources".into(),
+        name: "podinfo".into(),
+    });
+    for mixed in &mut snapshot.kinds {
+        if let Some(snapshot) = &mut mixed.snapshot {
+            for row in &mut snapshot.rows {
+                row.ownership = owner.clone();
+            }
+        }
+    }
+    app.view_state.current_view = View::ResourceList;
+    app.view_state.kind_filter = KindFilter::parse("ks,deploy").unwrap();
+    app.on_mixed_snapshot(snapshot);
+
+    let rows = app.get_filtered_resources();
+    let deployment = rows.iter().find(|row| row.name == "web").unwrap();
+    assert_eq!(deployment.managed_by.as_deref(), Some("Flux hr"));
+    assert_eq!(deployment.native_health, Some(ObjectHealth::Current));
 }
 
 /// Keys follow the selected row: Flux operations on a Flux row, the

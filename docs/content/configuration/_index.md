@@ -211,8 +211,10 @@ flux9s config set views.shop.apps ks/flux-system/frontend,hr/data/redis
   with [native resources](/user-guide/native-resources/) on. Their objects
   join the Flux list with the shared columns — STATUS shows the kstatus word
   (`Current` / `InProgress` / `Failed` / `Terminating`), READY is true only
-  for `Current`, MESSAGE — after the Flux kinds, in the order given. Each is
-  watched only while the list is on screen, in the current namespace. Keys
+  for `Current`, MANAGED-BY, MESSAGE — after the Flux kinds, in the order
+  given. MANAGED-BY uses the kind list's manager text for Kubernetes rows and
+  the kustomize/helm owner labels for Flux rows. Each is watched only while
+  the list is on screen, in the current namespace. Keys
   follow the selected row: Flux operations on Flux rows; on a Kubernetes row
   its kind's keys (Enter opens a workload's detail, `l` logs, `r` restart,
   `t` / `g` / `m` when Flux manages it). With native resources off, the

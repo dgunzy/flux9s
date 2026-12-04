@@ -61,6 +61,7 @@ fn create_test_resource_state() -> ResourceState {
         ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "my-kustomization".to_string(),
             namespace: "flux-system".to_string(),
             resource_type: "Kustomization".to_string(),
@@ -77,6 +78,7 @@ fn create_test_resource_state() -> ResourceState {
         ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "my-gitrepo".to_string(),
             namespace: "flux-system".to_string(),
             resource_type: "GitRepository".to_string(),
@@ -93,6 +95,7 @@ fn create_test_resource_state() -> ResourceState {
         ResourceInfo {
             api_group: None,
             native_health: None,
+            managed_by: None,
             name: "my-helmrelease".to_string(),
             namespace: "default".to_string(),
             resource_type: "HelmRelease".to_string(),

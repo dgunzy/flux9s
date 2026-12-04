@@ -1326,6 +1326,7 @@ async fn mixed_watch_lists_each_kubernetes_kind() {
     assert_eq!(snapshot.kinds[1].spec.gvk.kind, "Service");
     assert!(names(0).contains(&"podinfo".to_string()), "{:?}", names(0));
     assert!(names(1).contains(&"podinfo".to_string()), "{:?}", names(1));
+
     assert!(
         snapshot.kinds.iter().all(|k| k.error.is_none()),
         "no errors: {:?}",

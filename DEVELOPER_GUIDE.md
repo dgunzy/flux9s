@@ -694,7 +694,11 @@ namespace, and name that's its identity (`mixed::RowId`) — TYPE is display
 text, the kind qualified by group when a Flux kind or another listed kind
 shares its name. `as_list_row` keeps the kstatus health
 (`ResourceInfo::native_health`) for STATUS (`ObjectHealth::label`), but
-collapses READY to `health == Current`, so `:healthy` stays honest. Filter entries keep their resolved group and kind
+collapses READY to `health == Current`, so `:healthy` stays honest. It also
+fills `ResourceInfo::managed_by` from `managed_by_text(ownership, resolved)`;
+Flux rows get theirs from `detect_manager` on the watched object
+(kustomize/helm labels). The Flux list adds MANAGED-BY only when
+`native_kinds()` is non-empty. Filter entries keep their resolved group and kind
 (`NativeKind`), and `KindFilter::adopt_discovered` places entries parsed
 before discovery and merges spellings of one kind. Selection survives
 updates: by identity on the list, and via `ViewState::mixed_reselect` while

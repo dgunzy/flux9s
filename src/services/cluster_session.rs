@@ -293,6 +293,7 @@ impl ClusterSession {
                     ResourceInfo {
                         api_group: None,
                         native_health: None,
+                        managed_by: crate::kube::ownership::flux_managed_by(&obj_json),
                         name,
                         namespace: ns,
                         resource_type,
