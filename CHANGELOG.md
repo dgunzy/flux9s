@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A kubeconfig whose `certificate-authority-data` holds the API server's own
+  certificate (written by some login tools) is trusted exactly as `kubectl`
+  trusts it: the server must present that certificate. flux9s no longer
+  falls back to the OS trust store for these, which failed with
+  `UnknownIssuer` when the cluster's CA wasn't installed there
+  (kube-rs/kube#2192).
+
 ### Added
 - Mixed Flux/Kubernetes lists show MANAGED-BY when they include Kubernetes
   kinds: Flux rows use their kustomize/helm owner labels and Kubernetes rows

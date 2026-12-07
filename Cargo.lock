@@ -1511,9 +1511,8 @@ dependencies = [
 
 [[package]]
 name = "kube"
-version = "5.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f95e1a9107878bef32cfbe2e5e084584db832c9616df9981adc4673f9fb1c853"
+version = "5.3.0"
+source = "git+https://github.com/dgunzy/kube?branch=fix%2Frustls-leaf-ca-anchor#dc8c374678dd512e40fc26a69f90861f528c2103"
 dependencies = [
  "k8s-openapi",
  "kube-client",
@@ -1524,9 +1523,8 @@ dependencies = [
 
 [[package]]
 name = "kube-client"
-version = "5.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "703ee17477c86501627e83492895c06ab6fc2c55a319bb2fbc582ccae739ba67"
+version = "5.3.0"
+source = "git+https://github.com/dgunzy/kube?branch=fix%2Frustls-leaf-ca-anchor#dc8c374678dd512e40fc26a69f90861f528c2103"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1562,9 +1560,8 @@ dependencies = [
 
 [[package]]
 name = "kube-core"
-version = "5.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5e9a9aa533b2f4106ac1ac45e168bb452325eb9e918d57335444f60bef34ffc"
+version = "5.3.0"
+source = "git+https://github.com/dgunzy/kube?branch=fix%2Frustls-leaf-ca-anchor#dc8c374678dd512e40fc26a69f90861f528c2103"
 dependencies = [
  "derive_more",
  "form_urlencoded",
@@ -1572,6 +1569,7 @@ dependencies = [
  "jiff 0.2.46",
  "json-patch",
  "k8s-openapi",
+ "percent-encoding",
  "schemars",
  "serde",
  "serde-value",
@@ -1581,9 +1579,8 @@ dependencies = [
 
 [[package]]
 name = "kube-derive"
-version = "5.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cedc991dbe7757a646098dead35e070e13ce66e2996b02162ac7f97eb97f4d6e"
+version = "5.3.0"
+source = "git+https://github.com/dgunzy/kube?branch=fix%2Frustls-leaf-ca-anchor#dc8c374678dd512e40fc26a69f90861f528c2103"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -1595,9 +1592,8 @@ dependencies = [
 
 [[package]]
 name = "kube-runtime"
-version = "5.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca78d9eeb4674eb75e381e6a956e8a5005942928dec87de4db9ef9701af8a637"
+version = "5.3.0"
+source = "git+https://github.com/dgunzy/kube?branch=fix%2Frustls-leaf-ca-anchor#dc8c374678dd512e40fc26a69f90861f528c2103"
 dependencies = [
  "ahash",
  "async-broadcast",
@@ -2090,9 +2086,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -2744,9 +2740,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash",
  "indexmap",
