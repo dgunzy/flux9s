@@ -697,6 +697,7 @@ impl App {
             self.kube_events.clear();
             self.degraded_watchers.clear();
             self.forbidden_watchers.clear();
+            self.watchers_restarted();
 
             if let Some(ref mut watcher) = self.watcher
                 && let Err(e) = watcher.set_namespace(new_namespace)

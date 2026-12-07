@@ -549,31 +549,31 @@ pub async fn discover_namespaces_with_flux_resources(client: &Client) -> Result<
     use kube::api::{Api, ListParams};
     use kube::core::DynamicObject;
 
-    // Map to count resources per namespace
-    let mut namespace_counts: std::collections::HashMap<String, usize> =
-        std::collections::HashMap::new();
-
     // Every Flux kind, at the version this cluster serves (the newest one
     // flux9s knows first, then the kind's older versions), metadata only.
-    // Kinds that aren't installed, or can't be listed, are skipped.
-    for kind in FluxResourceKind::all() {
+    // Kinds that aren't installed, or can't be listed, are skipped. The kinds
+    // are listed concurrently: one round trip in all, not one per kind.
+    let lists = FluxResourceKind::all().iter().map(|kind| async move {
         for api_resource in kind.api_resources() {
             let api: Api<DynamicObject> = Api::all_with(client.clone(), &api_resource);
             match api.list_metadata(&ListParams::default()).await {
-                Ok(list) => {
-                    for item in list.items {
-                        if let Some(namespace) = item.metadata.namespace {
-                            *namespace_counts.entry(namespace).or_insert(0) += 1;
-                        }
-                    }
-                    break;
-                }
+                Ok(list) => return list.items,
                 Err(e) if is_version_missing_error(&e.to_string()) => continue,
                 Err(e) => {
                     tracing::debug!("Cannot list {} for namespace discovery: {e}", kind.as_str());
                     break;
                 }
             }
+        }
+        Vec::new()
+    });
+
+    // Count resources per namespace
+    let mut namespace_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    for item in futures::future::join_all(lists).await.into_iter().flatten() {
+        if let Some(namespace) = item.metadata.namespace {
+            *namespace_counts.entry(namespace).or_insert(0) += 1;
         }
     }
 

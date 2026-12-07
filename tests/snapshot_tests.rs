@@ -150,6 +150,7 @@ fn test_render_header() {
                     read_only: false,
                     no_icons: config.ui.no_icons,
                     browsing: None,
+                    syncing: None,
                 },
                 &theme,
             );
@@ -187,6 +188,7 @@ fn test_render_header_with_namespace() {
                     read_only: false,
                     no_icons: config.ui.no_icons,
                     browsing: None,
+                    syncing: None,
                 },
                 &theme,
             );
@@ -224,6 +226,7 @@ fn test_render_header_with_filter() {
                     read_only: false,
                     no_icons: config.ui.no_icons,
                     browsing: None,
+                    syncing: None,
                 },
                 &theme,
             );
@@ -368,6 +371,7 @@ fn test_render_resource_list() {
                     sort_reverse: false,
                     access_notice: None,
                     notice: None,
+                    syncing: None,
                 },
                 ListCursor::new(0, &mut scroll_offset),
                 &theme,
@@ -413,6 +417,7 @@ fn test_render_resource_list_with_selection() {
                     sort_reverse: false,
                     access_notice: None,
                     notice: None,
+                    syncing: None,
                 },
                 ListCursor::new(
                     1, // Select second item
@@ -458,6 +463,7 @@ fn test_render_resource_list_with_resource_type_filter() {
                     sort_reverse: false,
                     access_notice: None,
                     notice: None,
+                    syncing: None,
                 },
                 ListCursor::new(0, &mut scroll_offset),
                 &theme,
@@ -493,6 +499,7 @@ fn test_render_resource_list_empty() {
                     sort_reverse: false,
                     access_notice: None,
                     notice: None,
+                    syncing: None,
                 },
                 ListCursor::new(0, &mut scroll_offset),
                 &theme,

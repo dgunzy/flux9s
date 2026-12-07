@@ -1051,6 +1051,40 @@ async fn watch_all_falls_back_on_older_flux() {
     }
 }
 
+/// Every Flux kind's watcher settles once — listed, or found not installed
+/// (Flux 2.2 has no ArtifactGenerator, ResourceSet, …) — so the startup
+/// "syncing N/M kinds" progress always completes.
+#[tokio::test]
+#[ignore = "requires the flux9s-legacy dev cluster (Flux 2.2)"]
+async fn every_kind_settles_even_where_flux_is_older() {
+    use flux9s::models::FluxResourceKind;
+    use flux9s::watcher::{ResourceWatcher, WatchEvent};
+    let client = client_for(&legacy_context()).await;
+    let (mut watcher, mut events) =
+        ResourceWatcher::new(client, None, "flux-system".to_string(), false);
+    watcher
+        .watch_all()
+        .unwrap_or_else(|e| panic!("watchers start: {e:#}"));
+    let all: std::collections::BTreeSet<String> = FluxResourceKind::ALL
+        .iter()
+        .map(|kind| kind.as_str().to_string())
+        .collect();
+    let mut settled = std::collections::BTreeSet::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while settled != all {
+        match tokio::time::timeout_at(deadline, events.recv()).await {
+            Ok(Some(WatchEvent::KindSettled(kind))) => {
+                assert!(settled.insert(kind.clone()), "{kind} settled twice");
+            }
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => break,
+        }
+    }
+    watcher.stop();
+    let missing: Vec<_> = all.difference(&settled).collect();
+    assert!(missing.is_empty(), "never settled: {missing:?}");
+}
+
 /// Flux 2.10 cross-namespace artifacts: an ArtifactGenerator's graph shows
 /// the ExternalArtifact it generated in another namespace, in that
 /// namespace (its inventory entry names it).

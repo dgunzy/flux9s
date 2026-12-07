@@ -5796,3 +5796,35 @@ fn node_drill_down_returns_to_mixed_view_without_resetting_history() {
     assert_eq!(app.view_state.kind_filter, filter);
     assert_eq!(app.view_state.nav_stack, [NavEntry::View(View::Help)]);
 }
+
+/// The list fills in as each Flux kind's watcher settles; until all have, the
+/// app reports progress, and fresh watchers (a namespace switch) start over.
+#[test]
+fn sync_progress_counts_settled_kinds_until_all_have() {
+    use crate::models::FluxResourceKind;
+    let total = FluxResourceKind::ALL.len();
+    let mut app = create_test_app(false);
+    assert_eq!(
+        app.sync_progress(),
+        None,
+        "nothing to report before connecting"
+    );
+
+    app.set_connected();
+    assert_eq!(app.sync_progress(), Some((0, total)));
+    app.kind_settled("Kustomization".to_string());
+    app.kind_settled("Kustomization".to_string()); // once per kind
+    assert_eq!(app.sync_progress(), Some((1, total)));
+
+    for kind in FluxResourceKind::ALL {
+        app.kind_settled(kind.as_str().to_string());
+    }
+    assert_eq!(app.sync_progress(), None, "all settled");
+
+    app.switch_namespace(Some("apps".to_string()));
+    assert_eq!(
+        app.sync_progress(),
+        Some((0, total)),
+        "new watchers sync again"
+    );
+}
