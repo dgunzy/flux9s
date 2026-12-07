@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Faster startup: the list fills in as each Flux kind's watcher delivers its
+  first results, instead of waiting for namespace discovery to finish first.
+  Namespace discovery (for hotkeys) now runs in the background and lists the
+  kinds concurrently: one round trip instead of one per kind. The header shows
+  `syncing N/M kinds…` until every kind has loaded, and `--debug` logs startup
+  timings (`startup:`).
+
 ### Added
 - Mixed Flux/Kubernetes lists show MANAGED-BY when they include Kubernetes
   kinds: Flux rows use their kustomize/helm owner labels and Kubernetes rows

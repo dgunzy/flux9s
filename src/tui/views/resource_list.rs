@@ -45,6 +45,9 @@ pub struct ResourceListProps<'a> {
     pub access_notice: Option<&'a str>,
     /// Why mixed-in Kubernetes kinds are missing (#304), for the title.
     pub notice: Option<&'a str>,
+    /// `(settled, total)` Flux kinds while the watchers are still filling
+    /// the list in: an empty list is loading, not empty.
+    pub syncing: Option<(usize, usize)>,
 }
 
 /// Render the resource list table
@@ -65,6 +68,7 @@ pub fn render_resource_list(
         sort_reverse,
         access_notice,
         notice,
+        syncing,
     } = props;
     let ListCursor {
         selected: selected_index,
@@ -99,12 +103,17 @@ pub fn render_resource_list(
     if visible_resources.is_empty() {
         // An RBAC restriction explains the emptiness precisely; otherwise fall
         // back to the neutral "waiting" message (a missing CRD stays silent).
-        let (message, instructions) = match access_notice {
-            Some(notice) => (
+        let loading;
+        let (message, instructions) = match (access_notice, syncing) {
+            (Some(notice), _) => (
                 notice,
                 "Grant RBAC access, switch namespace/context, or set ui.rbacWarnings=false to hide this.",
             ),
-            None => ("No resources found", "Waiting for resources to appear..."),
+            (None, Some((settled, total))) => {
+                loading = format!("{settled} of {total} Flux kinds synced");
+                ("Loading resources…", loading.as_str())
+            }
+            (None, None) => ("No resources found", "Waiting for resources to appear..."),
         };
         crate::tui::views::helpers::render_empty_state(
             f,
@@ -510,6 +519,7 @@ mod tests {
                         sort_reverse: false,
                         access_notice: None,
                         notice: None,
+                        syncing: None,
                     },
                     ListCursor::new(0, &mut 0),
                     &Theme::default(),
@@ -598,6 +608,51 @@ mod tests {
             header.find("MANAGED-BY").unwrap() < header.find("MESSAGE").unwrap(),
             "MANAGED-BY must come before MESSAGE: {header}"
         );
+    }
+
+    /// The empty list while the watchers still deliver their first lists.
+    fn render_empty(syncing: Option<(usize, usize)>) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(100, 10)).unwrap();
+        terminal
+            .draw(|f| {
+                render_resource_list(
+                    f,
+                    f.area(),
+                    ResourceListProps {
+                        resources: &[],
+                        kind_filter: &KindFilter::all(),
+                        resource_objects: &HashMap::new(),
+                        no_icons: false,
+                        favorites: &HashSet::new(),
+                        sort_field: SortField::Default,
+                        sort_reverse: false,
+                        access_notice: None,
+                        notice: None,
+                        syncing,
+                    },
+                    ListCursor::new(0, &mut 0),
+                    &Theme::default(),
+                )
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect()
+    }
+
+    #[test]
+    fn an_empty_list_is_loading_until_every_kind_has_synced() {
+        let loading = render_empty(Some((3, 18)));
+        assert!(loading.contains("Loading resources…"), "{loading}");
+        assert!(loading.contains("3 of 18 Flux kinds synced"), "{loading}");
+        assert!(!loading.contains("No resources found"));
+
+        let empty = render_empty(None);
+        assert!(empty.contains("No resources found"), "{empty}");
     }
 
     #[test]
@@ -708,6 +763,7 @@ mod tests {
                         sort_reverse: false,
                         access_notice: None,
                         notice: None,
+                        syncing: None,
                     },
                     ListCursor::new(selected, &mut offset),
                     &Theme::default(),

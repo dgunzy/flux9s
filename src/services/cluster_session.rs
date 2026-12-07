@@ -332,7 +332,8 @@ impl ClusterSession {
             | WatchEvent::KubeEventApplied(_)
             | WatchEvent::KubeEventDeleted(_)
             | WatchEvent::ExtraKindDiscovered(_)
-            | WatchEvent::ExtraKindRemoved(_) => {}
+            | WatchEvent::ExtraKindRemoved(_)
+            | WatchEvent::KindSettled(_) => {}
         }
     }
 

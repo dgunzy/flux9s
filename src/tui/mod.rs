@@ -171,6 +171,14 @@ pub async fn run_tui_with_async_init(
     let (kube_init_tx, mut kube_init_rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         tracing::debug!("Starting async Kubernetes initialization");
+        // Startup timing, logged at info so `--debug` shows where the time goes.
+        let init_started = std::time::Instant::now();
+        let step = |what: &str| {
+            tracing::info!(
+                "startup: {what} at {} ms",
+                init_started.elapsed().as_millis()
+            );
+        };
 
         // Initialize Kubernetes client - use kubeconfig path if provided
         let client = match kubeconfig_path_clone {
@@ -223,6 +231,8 @@ pub async fn run_tui_with_async_init(
             },
         };
 
+        step("client and context ready");
+
         // Use config.default_namespace if set, otherwise fall back to environment/default
         let default_namespace =
             crate::kube::resolve_configured_namespace(&config.default_namespace).await;
@@ -254,6 +264,9 @@ pub async fn run_tui_with_async_init(
             let _ = kube_init_tx.send(Err(conn_err));
             return;
         }
+        // The first request: includes authentication (an exec plugin such as
+        // kubelogin runs here) and the TLS handshake.
+        step("API server reachable");
 
         // Create resource state and watcher
         tracing::debug!("Creating resource state and watcher");
@@ -273,37 +286,12 @@ pub async fn run_tui_with_async_init(
             return;
         }
 
-        // Discover namespaces with Flux resources for hotkeys (if not configured)
-        let namespace_hotkeys = if config.namespace_hotkeys.is_empty() {
-            // Bounded so a slow/unreachable server can't stall startup here.
-            match tokio::time::timeout(
-                connect_timeout,
-                crate::kube::discover_namespaces_with_flux_resources(&client),
-            )
-            .await
-            {
-                Ok(Ok(ns)) => ns,
-                Ok(Err(e)) => {
-                    tracing::warn!("Namespace discovery failed: {}", e);
-                    Vec::new()
-                }
-                Err(_) => {
-                    tracing::warn!("Namespace discovery timed out");
-                    Vec::new()
-                }
-            }
-        } else {
-            Vec::new()
-        };
+        step("watchers started");
 
-        let _ = kube_init_tx.send(Ok((
-            client,
-            context,
-            default_namespace,
-            watcher,
-            event_rx,
-            namespace_hotkeys,
-        )));
+        // Hand over at once: the list fills in as each watcher's first results
+        // arrive. Namespace discovery (for hotkeys) runs afterwards in the
+        // background, so it never holds the screen.
+        let _ = kube_init_tx.send(Ok((client, context, default_namespace, watcher, event_rx)));
     });
 
     // Main event loop - start rendering immediately with splash
@@ -323,7 +311,7 @@ pub async fn run_tui_with_async_init(
             if !kube_init_done && let Ok(result) = kube_init_rx.try_recv() {
                 kube_init_done = true;
                 match result {
-                    Ok((client, context, namespace, w, rx, namespace_hotkeys)) => {
+                    Ok((client, context, namespace, w, rx)) => {
                         tracing::debug!("Kubernetes initialization complete");
                         event_rx = Some(rx);
                         app.set_kube_client(client.clone());
@@ -331,12 +319,10 @@ pub async fn run_tui_with_async_init(
                         app.set_context(context);
                         app.set_namespace(namespace.clone());
 
-                        if !namespace_hotkeys.is_empty() {
-                            app.update_namespace_hotkeys(namespace_hotkeys);
-                            tracing::debug!(
-                                "Discovered {} namespaces for hotkeys",
-                                app.namespace_hotkeys().len()
-                            );
+                        // Hotkeys start from the config and fill in when
+                        // discovery lands (in the background, see above).
+                        if config.namespace_hotkeys.is_empty() {
+                            app.async_state.flux_namespace_discovery.request(());
                         }
 
                         // Startup warnings, most important first: the
@@ -1257,6 +1243,9 @@ pub async fn run_tui_with_async_init(
                         }
                         crate::watcher::WatchEvent::WatcherForbidden(name) => {
                             app.watch_forbidden(name);
+                        }
+                        crate::watcher::WatchEvent::KindSettled(kind) => {
+                            app.kind_settled(kind);
                         }
                         crate::watcher::WatchEvent::PodApplied(name, pod_json) => {
                             if let Some(info) = extract_controller_pod_info(&pod_json) {

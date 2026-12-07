@@ -105,6 +105,11 @@ pub enum WatchEvent {
     /// A previously discovered CRD was deleted; the main loop deregisters
     /// the kind, stops its watcher, and purges its resources
     ExtraKindRemoved(String), // kind name
+    /// A Flux kind's watcher settled for the first time: its initial list
+    /// finished, or the kind turned out not installed, forbidden, or failing.
+    /// Sent once per kind per watcher start; drives the "Syncing N/M kinds"
+    /// progress while the list fills in.
+    KindSettled(String), // Flux kind
 }
 
 /// Manages multiple resource watchers
@@ -363,6 +368,13 @@ impl ResourceWatcher {
             // Tracks the degraded banner across version attempts so a recovery
             // (or giving up) on a later version still clears it.
             let mut degraded_sent = false;
+            // Whether KindSettled went out (once per watcher start).
+            let mut settled_sent = false;
+            let settle = |sent: &mut bool| {
+                if !std::mem::replace(sent, true) {
+                    let _ = event_tx.send(WatchEvent::KindSettled(resource_type.clone()));
+                }
+            };
             for api_resource in api_resources {
                 let version = api_resource.version.clone();
                 let api: Api<DynamicObject> = match namespace {
@@ -422,6 +434,7 @@ impl ResourceWatcher {
                                 // "restricted" empty-state (see #210).
                                 let _ = event_tx
                                     .send(WatchEvent::WatcherForbidden(resource_type.clone()));
+                                settle(&mut settled_sent);
                                 return;
                             }
 
@@ -431,6 +444,9 @@ impl ResourceWatcher {
                                 let _ = event_tx
                                     .send(WatchEvent::WatcherDegraded(resource_type.clone()));
                             }
+                            // Failing, and retrying: the banner says so; don't
+                            // hold the sync progress for it.
+                            settle(&mut settled_sent);
                             // Keep watching: backoff paces the retries, so transient
                             // outages recover automatically instead of killing the watcher.
                             if error_count == 1 || error_count.is_multiple_of(10) {
@@ -511,6 +527,7 @@ impl ResourceWatcher {
                             // InitDone fires after a successful initial list — confirms the version
                             // exists on this cluster (even if there are no resources yet).
                             version_working = true;
+                            settle(&mut settled_sent);
                             tracing::debug!(
                                 "{} watcher (version {}) confirmed available",
                                 display_name,
@@ -539,6 +556,7 @@ impl ResourceWatcher {
                 "{} CRD not available in cluster",
                 display_name
             )));
+            settle(&mut settled_sent);
         });
 
         self.handles.push(handle);

@@ -220,6 +220,7 @@ impl App {
                     read_only: self.config.read_only,
                     no_icons: self.config.ui.no_icons,
                     browsing: browsing.as_deref(),
+                    syncing: self.sync_progress(),
                 },
                 &self.theme,
             );
@@ -368,6 +369,7 @@ impl App {
                             sort_reverse: self.view_state.sort_reverse,
                             access_notice: access_notice.as_deref(),
                             notice: mixed_notice.as_deref(),
+                            syncing: self.sync_progress(),
                         },
                         ListCursor::new(
                             self.view_state.selected_index,
@@ -528,6 +530,7 @@ impl App {
                             // an RBAC signal, so keep the neutral empty-state.
                             access_notice: None,
                             notice: None,
+                            syncing: None,
                         },
                         ListCursor::new(
                             self.view_state.selected_index,
