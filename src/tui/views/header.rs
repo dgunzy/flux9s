@@ -27,6 +27,9 @@ pub struct HeaderProps<'a> {
     pub read_only: bool,
     pub no_icons: bool,
     pub browsing: Option<&'a str>,
+    /// `(settled, total)` Flux kinds while the watchers are still filling
+    /// the list in (`App::sync_progress`).
+    pub syncing: Option<(usize, usize)>,
 }
 
 /// Render the main header with context, namespace, totals, and resource counts
@@ -44,6 +47,7 @@ pub fn render_header(f: &mut Frame, area: Rect, props: HeaderProps<'_>, theme: &
         read_only,
         no_icons,
         browsing,
+        syncing,
     } = props;
     // Split header into left (info), middle (controller status), and right (ASCII art)
     let header_chunks = Layout::default()
@@ -283,7 +287,7 @@ pub fn render_header(f: &mut Frame, area: Rect, props: HeaderProps<'_>, theme: &
         format!("{}", total)
     };
 
-    header_lines.push(Line::from(vec![
+    let mut total_line = vec![
         Span::styled(
             "Total Resources: ",
             Style::default().fg(theme.header_resources),
@@ -294,7 +298,15 @@ pub fn render_header(f: &mut Frame, area: Rect, props: HeaderProps<'_>, theme: &
                 .fg(theme.header_total)
                 .add_modifier(Modifier::BOLD),
         ),
-    ]));
+    ];
+    // The total is still growing while watchers deliver their first lists.
+    if let Some((settled, kinds)) = syncing {
+        total_line.push(Span::styled(
+            format!("  syncing {settled}/{kinds} kinds…"),
+            Style::default().fg(theme.text_secondary),
+        ));
+    }
+    header_lines.push(Line::from(total_line));
 
     // Add resource type lines
     header_lines.extend(resource_lines);
@@ -488,6 +500,14 @@ mod tests {
         browsing: Option<&str>,
         kind_filter: &crate::models::kind_filter::KindFilter,
     ) -> String {
+        render_syncing(browsing, kind_filter, None)
+    }
+
+    fn render_syncing(
+        browsing: Option<&str>,
+        kind_filter: &crate::models::kind_filter::KindFilter,
+        syncing: Option<(usize, usize)>,
+    ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(160, 8)).unwrap();
         terminal
             .draw(|f| {
@@ -507,6 +527,7 @@ mod tests {
                         read_only: false,
                         no_icons: false,
                         browsing,
+                        syncing,
                     },
                     &Theme::default(),
                 )
@@ -548,5 +569,13 @@ mod tests {
         let out = render(None);
         assert!(out.contains("Total Resources"));
         assert!(!out.contains("Browsing:"));
+        assert!(!out.contains("syncing"), "nothing to say once synced");
+    }
+
+    #[test]
+    fn the_total_says_it_is_still_growing_while_kinds_sync() {
+        let all = crate::models::kind_filter::KindFilter::all();
+        let out = render_syncing(None, &all, Some((7, 18)));
+        assert!(out.contains("syncing 7/18 kinds…"), "{out}");
     }
 }

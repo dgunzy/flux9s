@@ -66,6 +66,12 @@ pub struct App {
     /// Drives the contextual "restricted" empty-state (#210). Distinct from
     /// missing CRDs, which stay silent so sparse clusters aren't noisy.
     pub(crate) forbidden_watchers: HashSet<String>,
+    /// Flux kinds whose watcher has settled since the watchers (re)started:
+    /// first list done, or not installed / forbidden / failing. While some
+    /// haven't, the header and an empty list say the list is still filling in.
+    pub(crate) settled_kinds: HashSet<String>,
+    /// When the current watchers started, for the startup timing log.
+    pub(crate) watchers_started: Option<std::time::Instant>,
 }
 
 impl App {
@@ -121,7 +127,40 @@ impl App {
             log_path: None,
             degraded_watchers: HashSet::new(),
             forbidden_watchers: HashSet::new(),
+            settled_kinds: HashSet::new(),
+            watchers_started: None,
         }
+    }
+
+    /// Fresh watchers: no kind has settled yet.
+    pub(crate) fn watchers_restarted(&mut self) {
+        self.settled_kinds.clear();
+        self.watchers_started = Some(std::time::Instant::now());
+    }
+
+    /// A Flux kind's watcher settled (see [`crate::watcher::WatchEvent::KindSettled`]).
+    pub fn kind_settled(&mut self, kind: String) {
+        if !self.settled_kinds.insert(kind) {
+            return;
+        }
+        let total = crate::models::FluxResourceKind::ALL.len();
+        if self.settled_kinds.len() == total
+            && let Some(started) = self.watchers_started
+        {
+            tracing::info!(
+                "All {total} Flux kinds synced {} ms after the watchers started",
+                started.elapsed().as_millis()
+            );
+        }
+        self.invalidate_layout_cache();
+    }
+
+    /// `(settled, total)` Flux kinds while the watchers are still filling
+    /// the list in; `None` once every kind has settled (or before connecting).
+    pub fn sync_progress(&self) -> Option<(usize, usize)> {
+        let total = crate::models::FluxResourceKind::ALL.len();
+        let settled = self.settled_kinds.len();
+        (self.watchers_started.is_some() && settled < total).then_some((settled, total))
     }
 
     /// Mark a watcher as degraded (erroring and retrying with backoff).
@@ -208,6 +247,7 @@ impl App {
         // Fresh watchers — any degraded/forbidden state belongs to the old set.
         self.degraded_watchers.clear();
         self.forbidden_watchers.clear();
+        self.watchers_restarted();
         // (Re)discover the cluster's kinds for `:<kind>` (#267).
         self.request_kind_discovery();
         self.request_namespace_list();

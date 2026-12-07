@@ -39,6 +39,17 @@ flux9s -c deploy         # a Kubernetes kind (with native resources on)
 To start the same way every time, set
 [`defaultResourceFilter`](/configuration/#default-resource-filter).
 
+## Startup {#startup}
+
+The list fills in as each Flux kind arrives, rather than all at once. Until
+every kind has loaded, the header shows `syncing N/M kinds…` and an empty
+list says *Loading resources…*. Namespace hotkeys fill in a moment later.
+
+To see where startup time goes on a slow cluster, run `flux9s --debug` and
+look for the `startup:` lines in the log: the first request (which includes
+logging in, e.g. through an exec plugin such as `kubelogin`), the watchers
+starting, and when every kind has synced.
+
 ## Configuration
 
 ```bash
