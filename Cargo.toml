@@ -248,6 +248,17 @@ lto = true
 codegen-units = 1
 strip = true
 
+# TEMPORARY: kube-rs/kube#2192 (trust a server certificate listed in the
+# kubeconfig's certificate-authority, as kubectl does). Remove this section and
+# bump `kube` once a kube release includes it; crates.io can't publish with a
+# git patch.
+[patch.crates-io]
+kube = { git = "https://github.com/dgunzy/kube", branch = "fix/rustls-leaf-ca-anchor" }
+kube-client = { git = "https://github.com/dgunzy/kube", branch = "fix/rustls-leaf-ca-anchor" }
+kube-core = { git = "https://github.com/dgunzy/kube", branch = "fix/rustls-leaf-ca-anchor" }
+kube-runtime = { git = "https://github.com/dgunzy/kube", branch = "fix/rustls-leaf-ca-anchor" }
+kube-derive = { git = "https://github.com/dgunzy/kube", branch = "fix/rustls-leaf-ca-anchor" }
+
 # Lint configuration lives here rather than in the `cargo clippy` invocation so
 # that CI (.github/workflows/ci.yml), `just clippy`, and editors all see the same
 # rules — the two command lines used to carry duplicate `-A` lists that could drift.

@@ -374,10 +374,9 @@ installed.
   Keychain, Windows certificate store, the system bundle on Linux), so a
   company root CA installed there is trusted.
 - **The server's own certificate in `certificate-authority-data`:** some login
-  tools write this instead of the CA that issued it. `kubectl` accepts it, but
-  it can't verify a chain, so flux9s ignores it and uses the operating
-  system's trust store instead. Run with `RUST_LOG=info` to see when this
-  happens.
+  tools write this instead of the CA that issued it. As in `kubectl`, the
+  server is trusted when it presents exactly that certificate (its name and
+  dates are still checked).
 - **`tls-server-name`** and **`insecure-skip-tls-verify`** work as in `kubectl`.
 - **Proxies:** the cluster's `proxy-url` (`http://` or `socks5://`) and the
   `HTTPS_PROXY` / `NO_PROXY` environment variables are used. `socks5h://` is
