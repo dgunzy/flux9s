@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.6] - 2026-12-07
+
+### Changed
+- Version bump to 1.5.6
+
 ### Changed
 - Faster startup: the list fills in as each Flux kind's watcher delivers its
   first results, instead of waiting for namespace discovery to finish first.
