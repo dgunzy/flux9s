@@ -191,6 +191,9 @@ update-informer = { version = "1.3", optional = true }
 # Testing
 mockall = "0.15"
 insta = "1.49.0"
+# TEMPORARY (#363): certificates for the leaf-trust TLS tests, generated per
+# run so no private key is committed. Remove with src/kube/leaf_trust.rs.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 
 [package.metadata.binstall]
 # cargo-binstall configuration for pre-built binary installation

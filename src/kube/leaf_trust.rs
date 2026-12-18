@@ -382,32 +382,77 @@ impl ServerCertVerifier for KubeconfigCertVerifier {
 mod tests {
     use super::*;
     use crate::kube::tls;
-    use base64::Engine;
     use rustls::pki_types::PrivateKeyDer;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::AtomicUsize;
 
-    /// Generated with `openssl` (P-256, valid for 100 years): a CA, and two
-    /// server certificates it issued for 127.0.0.1/localhost. Only the
-    /// `server` key is kept, for the test server.
-    fn der(name: &str) -> Vec<u8> {
-        let pem = match name {
-            "ca" => include_str!("../../tests/fixtures/tls/leaf-trust/ca.pem"),
-            "server" => include_str!("../../tests/fixtures/tls/leaf-trust/server.pem"),
-            "sibling" => include_str!("../../tests/fixtures/tls/leaf-trust/sibling.pem"),
-            "server-key" => include_str!("../../tests/fixtures/tls/leaf-trust/server-key.pem"),
-            _ => unreachable!("unknown fixture {name}"),
+    struct Fixtures {
+        ca: Vec<u8>,
+        server: Vec<u8>,
+        sibling: Vec<u8>,
+        server_key: Vec<u8>,
+    }
+
+    /// A CA and two server certificates it issued for 127.0.0.1/localhost,
+    /// generated once per test run (no keys in the repo). Valid from 2019:
+    /// macOS rejects server certificates issued later than mid-2019 with
+    /// long validity before it gets as far as `UnknownIssuer`.
+    fn fixtures() -> &'static Fixtures {
+        use rcgen::{
+            BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose,
+            IsCa, KeyPair, KeyUsagePurpose, date_time_ymd,
         };
-        let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
-        base64::engine::general_purpose::STANDARD
-            .decode(body)
-            .unwrap()
+        static FIXTURES: std::sync::OnceLock<Fixtures> = std::sync::OnceLock::new();
+        FIXTURES.get_or_init(|| {
+            let dated = |mut params: CertificateParams, name: &str| {
+                params.distinguished_name.push(DnType::CommonName, name);
+                params.not_before = date_time_ymd(2019, 1, 1);
+                params.not_after = date_time_ymd(2119, 1, 1);
+                params
+            };
+            let mut ca = dated(CertificateParams::default(), "leaf-trust test CA");
+            ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+            ca.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+            let ca = CertifiedIssuer::self_signed(ca, KeyPair::generate().unwrap()).unwrap();
+
+            let server_cert = |name: &str| {
+                let mut params = dated(
+                    CertificateParams::new(vec!["127.0.0.1".into(), "localhost".into()]).unwrap(),
+                    name,
+                );
+                params.is_ca = IsCa::ExplicitNoCa;
+                params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+                params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+                let key = KeyPair::generate().unwrap();
+                let cert = params.signed_by(&key, &ca).unwrap();
+                (cert.der().to_vec(), key.serialize_der())
+            };
+            let (server, server_key) = server_cert("server");
+            let (sibling, _) = server_cert("sibling");
+            Fixtures {
+                ca: ca.der().to_vec(),
+                server,
+                sibling,
+                server_key,
+            }
+        })
+    }
+
+    fn der(name: &str) -> Vec<u8> {
+        let fixtures = fixtures();
+        match name {
+            "ca" => fixtures.ca.clone(),
+            "server" => fixtures.server.clone(),
+            "sibling" => fixtures.sibling.clone(),
+            "server-key" => fixtures.server_key.clone(),
+            _ => unreachable!("unknown fixture {name}"),
+        }
     }
 
     const VERSION: &str = r#"{"major":"1","minor":"33","gitVersion":"v1.33.0","gitCommit":"x","gitTreeState":"clean","buildDate":"2025-01-01T00:00:00Z","goVersion":"go1.24","compiler":"gc","platform":"linux/arm64"}"#;
 
-    /// An API server on 127.0.0.1 presenting only `server.pem` (no chain),
+    /// An API server on 127.0.0.1 presenting only the server certificate (no chain),
     /// answering every request with `/version`. Returns its URL.
     fn api_server() -> String {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
