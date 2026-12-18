@@ -10,7 +10,23 @@
 //! store (`rustls-platform-verifier`), where an organisation's root CA lives.
 //! Real CAs and self-signed certificates are kept: rustls anchors on both.
 
-use kube::Config;
+use kube::client::ClientBuilder;
+use kube::{Client, Config};
+
+use super::leaf_trust::LeafTrustLayer;
+
+/// The client for `config`: [`prepare`] applied, then kube's own client.
+/// Only a kubeconfig that lists a server certificate as its CA also gets the
+/// temporary `UnknownIssuer` fallback (see `leaf_trust`, #363).
+pub fn client(mut config: Config) -> kube::Result<Client> {
+    let fallback = LeafTrustLayer::for_config(&config);
+    prepare(&mut config);
+    let builder = ClientBuilder::try_from(config)?;
+    Ok(match fallback {
+        Some(layer) => builder.with_layer(&layer).build(),
+        None => builder.build(),
+    })
+}
 
 /// Drop server certificates from the kubeconfig's CA list (see the module
 /// docs). The rest of the list, if any, is still the only trust.
@@ -41,7 +57,7 @@ pub fn prepare(config: &mut Config) {
 /// Whether `der` is a certificate issued by someone else that isn't a CA —
 /// a server certificate, which rustls can't use as a trust anchor. `false`
 /// when it can't be read, so an unexpected encoding is left to rustls.
-fn is_issued_server_certificate(der: &[u8]) -> bool {
+pub(super) fn is_issued_server_certificate(der: &[u8]) -> bool {
     parse(der).is_some_and(|cert| !cert.self_issued && !cert.ca)
 }
 

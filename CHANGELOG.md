@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Clusters whose kubeconfig lists the API server's own certificate as its CA
+  (where `kubectl` works but flux9s failed with `UnknownIssuer`) now connect:
+  after that exact error, flux9s trusts the listed certificate the way
+  `kubectl` does. Temporary until kube-rs/kube#2192 is released (#363).
+
 ## [1.5.6] - 2026-12-07
 
 ### Changed
