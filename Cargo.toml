@@ -107,7 +107,9 @@ kube = { version = "5.2.0", default-features = false, features = [
 # kube-rs/kube#2192 is in a kube release.
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12"] }
-hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+hyper = { version = "1", default-features = false }
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "client-proxy", "http1", "tokio"] }
+percent-encoding = "2"
 hyper-timeout = "0.5"
 http-body-util = "0.1"
 # Already in the tree through kube. `util` gives `ServiceBuilder::option_layer`

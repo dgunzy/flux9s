@@ -377,8 +377,8 @@ installed.
   tools write this instead of the CA that issued it. flux9s first tries the
   operating system's trust store. If that rejects the server as signed by an
   unknown CA, flux9s does what `kubectl` does: it trusts the server's
-  certificate if it is exactly the one in the kubeconfig. This is not used with
-  a proxy, and a warning is logged when it happens.
+  certificate if it is exactly the one in the kubeconfig (through the proxy,
+  if one is set). A warning is logged when it happens.
 - **`tls-server-name`** and **`insecure-skip-tls-verify`** work as in `kubectl`.
 - **Proxies:** the cluster's `proxy-url` (`http://` or `socks5://`) and the
   `HTTPS_PROXY` / `NO_PROXY` environment variables are used. `socks5h://` is

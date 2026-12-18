@@ -13,8 +13,8 @@
 //!
 //! How narrow this is:
 //! - [`LeafTrustLayer::for_config`] installs nothing unless the kubeconfig's CA
-//!   list contains a server certificate and no proxy is configured. Every other
-//!   setup gets kube's client exactly as before.
+//!   list contains a server certificate. Every other setup (with or without a
+//!   proxy) gets kube's client exactly as before.
 //! - Where it is installed, every request still goes through kube's client
 //!   first. Only a request that fails with `UnknownIssuer` is retried through a
 //!   second client whose verifier also accepts the listed certificate itself;
@@ -31,9 +31,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
-use http::{Request, Response};
+use base64::Engine as _;
+use http::{HeaderValue, Request, Response, Uri};
 use http_body_util::BodyExt;
-use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::client::legacy::connect::proxy::{SocksV5, Tunnel};
+use hyper_util::client::legacy::connect::{Connection, HttpConnector};
 use hyper_util::rt::TokioExecutor;
 use kube::client::{Body, ConfigExt, DynBody};
 use kube::{Client, Config};
@@ -65,12 +67,11 @@ struct Shared {
 
 impl LeafTrustLayer {
     /// The layer for `config`, or `None` (leave kube's client alone) unless
-    /// its CA list has a server certificate in it and nothing else (a proxy,
-    /// in-cluster CA file, `insecure-skip-tls-verify`) is in play.
+    /// its CA list has a server certificate in it and neither an in-cluster CA
+    /// file nor `insecure-skip-tls-verify` is in play.
     pub fn for_config(config: &Config) -> Option<Self> {
         let roots = config.root_cert.as_ref()?;
-        if config.proxy_url.is_some()
-            || config.root_cert_file.is_some()
+        if config.root_cert_file.is_some()
             || config.accept_invalid_certs
             || !roots.iter().any(|der| is_issued_server_certificate(der))
         {
@@ -216,18 +217,64 @@ fn is_unknown_issuer(error: &(dyn StdError + 'static)) -> bool {
     false
 }
 
-/// kube's client stack, minus what this case can't use: no proxy (the layer
-/// isn't installed with one), retries, gzip or request tracing, and with
-/// [`KubeconfigCertVerifier`] in place of kube's verifier. Client certificates,
-/// auth, extra headers, timeouts and `tls-server-name` are kept.
+/// kube's client stack with [`KubeconfigCertVerifier`] in place of kube's
+/// verifier. The proxy is reached the way kube reaches it (`http://` and
+/// `https://` through CONNECT with the URL's basic auth, `socks5://`);
+/// client certificates, auth, extra headers, timeouts and `tls-server-name`
+/// are kept. Left out: retries, gzip and request tracing.
 fn fallback_client(config: &Config) -> Result<Client, BoxError> {
+    let mut http = HttpConnector::new();
+    http.enforce_http(false);
+    let Some(proxy) = config.proxy_url.as_ref() else {
+        return client_over(config, http);
+    };
+    match proxy.scheme_str() {
+        Some("socks5" | "socks5h") => client_over(config, SocksV5::new(proxy.clone(), http)),
+        Some("http") => client_over(
+            config,
+            with_proxy_auth(proxy, Tunnel::new(proxy.clone(), http)),
+        ),
+        Some("https") => {
+            // The proxy itself is verified by kube's normal rules.
+            let to_proxy = config.rustls_https_connector_with_connector(http)?;
+            client_over(
+                config,
+                with_proxy_auth(proxy, Tunnel::new(proxy.clone(), to_proxy)),
+            )
+        }
+        _ => Err(format!("unsupported proxy URL {proxy}").into()),
+    }
+}
+
+/// `Proxy-Authorization` from the proxy URL's `user:password@`, as kube sends it.
+fn with_proxy_auth<C>(proxy: &Uri, tunnel: Tunnel<C>) -> Tunnel<C> {
+    let Some((userinfo, _)) = proxy.authority().and_then(|a| a.as_str().split_once('@')) else {
+        return tunnel;
+    };
+    let decoded: Vec<u8> = percent_encoding::percent_decode_str(userinfo).collect();
+    let value = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode(decoded)
+    );
+    match HeaderValue::from_str(&value) {
+        Ok(header) => tunnel.with_auth(header),
+        Err(_) => tunnel,
+    }
+}
+
+/// The client over `transport` (a direct or proxied TCP connection).
+fn client_over<H>(config: &Config, transport: H) -> Result<Client, BoxError>
+where
+    H: Service<Uri> + Clone + Send + Sync + 'static,
+    H::Response: Connection + hyper::rt::Read + hyper::rt::Write + Send + Unpin + 'static,
+    H::Future: Send + 'static,
+    H::Error: Into<BoxError>,
+{
     let roots = config.root_cert.as_deref().unwrap_or_default();
     let mut tls = config.rustls_client_config()?;
     let verifier = KubeconfigCertVerifier::new(roots, tls.crypto_provider().clone())?;
     tls.dangerous().set_certificate_verifier(Arc::new(verifier));
 
-    let mut http = HttpConnector::new();
-    http.enforce_http(false);
     let mut https = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls)
         .https_or_http();
@@ -237,7 +284,7 @@ fn fallback_client(config: &Config) -> Result<Client, BoxError> {
         ));
     }
     let mut connector =
-        hyper_timeout::TimeoutConnector::new(https.enable_http1().wrap_connector(http));
+        hyper_timeout::TimeoutConnector::new(https.enable_http1().wrap_connector(transport));
     connector.set_connect_timeout(config.connect_timeout);
     connector.set_read_timeout(config.read_timeout);
     connector.set_write_timeout(config.write_timeout);
@@ -338,7 +385,8 @@ mod tests {
     use base64::Engine;
     use rustls::pki_types::PrivateKeyDer;
     use std::io::{Read, Write};
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::AtomicUsize;
 
     /// Generated with `openssl` (P-256, valid for 100 years): a CA, and two
     /// server certificates it issued for 127.0.0.1/localhost. Only the
@@ -403,6 +451,51 @@ mod tests {
         url
     }
 
+    /// An HTTP CONNECT proxy on 127.0.0.1 that requires `user:p@ss` and
+    /// counts the tunnels it opened. Returns its URL and that count.
+    fn connect_proxy() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://user:p%40ss@{}", listener.local_addr().unwrap());
+        let tunnels = Arc::new(AtomicUsize::new(0));
+        let count = tunnels.clone();
+        std::thread::spawn(move || {
+            for mut client in listener.incoming().flatten() {
+                let count = count.clone();
+                std::thread::spawn(move || {
+                    let mut head = Vec::new();
+                    let mut byte = [0u8; 1];
+                    while !head.ends_with(b"\r\n\r\n") {
+                        if client.read(&mut byte).unwrap_or(0) == 0 {
+                            return;
+                        }
+                        head.push(byte[0]);
+                    }
+                    let head = String::from_utf8_lossy(&head).to_lowercase();
+                    // base64("user:p@ss")
+                    if !head.contains("proxy-authorization: basic dxnlcjpwqhnz") {
+                        let _ =
+                            client.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n");
+                        return;
+                    }
+                    let target = head.split_whitespace().nth(1).unwrap().to_string();
+                    let upstream = TcpStream::connect(target).unwrap();
+                    client
+                        .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                        .unwrap();
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let (mut up_read, mut client_write) =
+                        (upstream.try_clone().unwrap(), client.try_clone().unwrap());
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut up_read, &mut client_write);
+                    });
+                    let (mut client_read, mut up_write) = (client, upstream);
+                    let _ = std::io::copy(&mut client_read, &mut up_write);
+                });
+            }
+        });
+        (url, tunnels)
+    }
+
     fn config(url: &str, roots: &[&str]) -> Config {
         let mut config = Config::new(url.parse().unwrap());
         config.root_cert = Some(roots.iter().map(|name| der(name)).collect());
@@ -418,6 +511,21 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(client.apiserver_version().await.unwrap().minor, "33");
         }
+    }
+
+    /// The same, behind an authenticating HTTP proxy (`HTTPS_PROXY`).
+    #[tokio::test]
+    async fn the_servers_own_certificate_as_the_ca_connects_through_a_proxy() {
+        let url = api_server();
+        let (proxy, tunnels) = connect_proxy();
+        let mut config = config(&url, &["server"]);
+        config.proxy_url = Some(proxy.parse().unwrap());
+        let client = tls::client(config).unwrap();
+        for _ in 0..2 {
+            assert_eq!(client.apiserver_version().await.unwrap().minor, "33");
+        }
+        // kube's attempt, then the fallback's two requests: all via the proxy.
+        assert!(tunnels.load(Ordering::SeqCst) >= 3);
     }
 
     #[tokio::test]
@@ -438,14 +546,14 @@ mod tests {
     }
 
     #[test]
-    fn only_a_kubeconfig_listing_a_server_certificate_without_a_proxy_gets_the_fallback() {
+    fn only_a_kubeconfig_listing_a_server_certificate_gets_the_fallback() {
         let url = "https://127.0.0.1:6443";
         assert!(LeafTrustLayer::for_config(&config(url, &["server"])).is_some());
         assert!(LeafTrustLayer::for_config(&config(url, &["ca", "server"])).is_some());
 
         assert!(LeafTrustLayer::for_config(&config(url, &["ca"])).is_none());
         assert!(LeafTrustLayer::for_config(&Config::new(url.parse().unwrap())).is_none());
-        let mut proxied = config(url, &["server"]);
+        let mut proxied = config(url, &["ca"]);
         proxied.proxy_url = Some("http://proxy.example:3128".parse().unwrap());
         assert!(LeafTrustLayer::for_config(&proxied).is_none());
         let mut insecure = config(url, &["server"]);
