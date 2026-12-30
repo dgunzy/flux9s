@@ -1,9 +1,9 @@
-//! TEMPORARY: trust a server certificate listed as the kubeconfig's CA, the way
-//! `kubectl` does, but only after kube's own client has failed with
-//! `UnknownIssuer`.
+//! Trust a server certificate listed as the kubeconfig's CA, the way `kubectl`
+//! does, but only after kube's own client has failed with `UnknownIssuer`.
 //!
-//! Remove once kube-rs/kube#2192 is in a kube release; tracked in
-//! <https://github.com/dgunzy/flux9s/issues/363>.
+//! Neither kube nor rustls supports this (webpki deliberately anchors only on
+//! issuers), so flux9s keeps it. If either ever does, this module can go:
+//! <https://github.com/dgunzy/flux9s/issues/363> watches for that.
 //!
 //! Some kubeconfigs carry the API server's own certificate in
 //! `certificate-authority-data` instead of the CA that issued it. Go trusts a
@@ -19,7 +19,7 @@
 //!   first. Only a request that fails with `UnknownIssuer` is retried through a
 //!   second client whose verifier also accepts the listed certificate itself;
 //!   once that works, later requests go straight to it.
-//! - That verifier is the one proposed upstream: normal verification against
+//! - That verifier is the one proposed in kube-rs/kube#2192: normal verification against
 //!   the kubeconfig's certificates first, and on `UnknownIssuer` it accepts the
 //!   server's certificate only if it is byte-for-byte one of them and names the
 //!   server.
@@ -157,7 +157,7 @@ where
                     if !shared.switched.swap(true, Ordering::Relaxed) {
                         tracing::warn!(
                             "{}: the server's certificate is listed in the kubeconfig's certificate-authority; \
-                             trusting it as kubectl does (temporary, see https://github.com/dgunzy/flux9s/issues/363)",
+                             trusting it as kubectl does (see https://github.com/dgunzy/flux9s/issues/363)",
                             shared.config.cluster_url
                         );
                     }
@@ -455,7 +455,12 @@ mod tests {
     /// An API server on 127.0.0.1 presenting only the server certificate (no chain),
     /// answering every request with `/version`. Returns its URL.
     fn api_server() -> String {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        // The same provider kube picks for the client side.
+        let provider = Config::new("https://127.0.0.1".parse().unwrap())
+            .rustls_client_config()
+            .unwrap()
+            .crypto_provider()
+            .clone();
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()

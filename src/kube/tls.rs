@@ -17,7 +17,7 @@ use super::leaf_trust::LeafTrustLayer;
 
 /// The client for `config`: [`prepare`] applied, then kube's own client.
 /// Only a kubeconfig that lists a server certificate as its CA also gets the
-/// temporary `UnknownIssuer` fallback (see `leaf_trust`, #363).
+/// `UnknownIssuer` fallback (see `leaf_trust`, #363).
 pub fn client(mut config: Config) -> kube::Result<Client> {
     let fallback = LeafTrustLayer::for_config(&config);
     prepare(&mut config);

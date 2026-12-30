@@ -392,7 +392,7 @@ fn cpu_rate(previous: (f64, f64), current: (f64, f64)) -> Option<f64> {
     let (cur_cpu, cur_ms) = current;
     let elapsed = (cur_ms - prev_ms) / 1000.0;
     let used = cur_cpu - prev_cpu;
-    (elapsed > 0.0 && used >= 0.0).then(|| used / elapsed * 1000.0)
+    (elapsed > 0.0 && used >= 0.0).then_some(used / elapsed * 1000.0)
 }
 
 // ---------------------------------------------------------------------------
