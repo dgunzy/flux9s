@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The detail view of a Kustomization, HelmRelease, or ResourceSet lists its
+  `spec.dependsOn`: each dependency, how it is checked (`ready`, `exists`, or
+  `readyExpr`), and whether a watched Flux dependency is Ready. Entries on
+  other kinds (Flux 2.11's proposed `apiVersion` / `kind`, fluxcd/flux2#5988)
+  are read already (#320).
+
+### Changed
+- Live tests and dev clusters run one pinned Kubernetes (1.37.0) on both kind
+  and Apple container, instead of each tool's default (1.34 in CI, below what
+  Flux 2.10 supports). kind 0.33.0, checksum-verified; Flux Operator 0.66.0.
+- Docs site: docsy 0.19 on Hugo 0.173.2 (standard edition), Dart Sass 1.109.
+
 ## [1.5.8] - 2026-12-30
 
 ### Changed

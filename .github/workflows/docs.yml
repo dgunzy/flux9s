@@ -36,8 +36,9 @@ jobs:
           # break the docs build unannounced. Dependabot cannot track an action
           # input, so bump this by hand alongside the docsy pin in docs/go.mod
           # (docsy documents the Hugo versions it supports per release).
-          hugo-version: '0.166.0'
-          extended: true
+          # 0.173.1 is docsy 0.19's minimum. No `extended`: since Hugo 0.170 the
+          # standard edition has everything (docsy no longer requires extended).
+          hugo-version: '0.173.2'
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
