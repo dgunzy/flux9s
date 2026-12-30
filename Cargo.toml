@@ -83,7 +83,8 @@ tui = [
 vendored-openssl = []
 
 [dependencies]
-# Kubernetes client with HTTP proxy support. TLS is rustls (ring provider):
+# Kubernetes client with HTTP proxy support. TLS is rustls (aws-lc-rs provider,
+# the one rustls and ureq default to, with post-quantum key exchange):
 # no system OpenSSL to link, so release binaries are self-contained (a
 # Homebrew install no longer needs a matching `openssl@N`). Clusters whose
 # kubeconfig carries no CA are verified against the OS trust store
@@ -99,13 +100,13 @@ kube = { version = "5.2.0", default-features = false, features = [
     "http-proxy",
     "socks5",
     "rustls-tls",
-    "ring",
+    "aws-lc-rs",
 ] }
-# TEMPORARY (#363): the TLS fallback in src/kube/leaf_trust.rs builds its own
-# client stack. All already in the tree through kube (same versions and
-# features), so they add no crates. Remove with that module once
-# kube-rs/kube#2192 is in a kube release.
-rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+# The TLS fallback in src/kube/leaf_trust.rs (#363) builds its own client
+# stack. All already in the tree through kube (same versions and features), so
+# they add no crates. Removable with that module if kube or rustls ever trusts a
+# kubeconfig's server certificate itself.
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12"] }
 hyper = { version = "1", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "client-proxy", "http1", "tokio"] }
@@ -191,9 +192,9 @@ update-informer = { version = "1.3", optional = true }
 # Testing
 mockall = "0.15"
 insta = "1.49.0"
-# TEMPORARY (#363): certificates for the leaf-trust TLS tests, generated per
-# run so no private key is committed. Remove with src/kube/leaf_trust.rs.
-rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+# Certificates for the leaf-trust TLS tests (#363), generated per run so no
+# private key is committed.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
 
 [package.metadata.binstall]
 # cargo-binstall configuration for pre-built binary installation

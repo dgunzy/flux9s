@@ -23,7 +23,7 @@ pub mod health;
 pub mod helm_values;
 pub mod inventory;
 pub mod kind_list;
-// TEMPORARY until kube-rs/kube#2192 is released (#363).
+// Kept until kube or rustls trusts a kubeconfig's server certificate (#363).
 pub mod leaf_trust;
 pub mod live;
 pub mod logs;

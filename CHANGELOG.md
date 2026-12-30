@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- TLS now uses the aws-lc-rs crypto provider instead of ring, matching what
+  rustls and ureq default to (ring is deprecated in rustls for lacking
+  post-quantum key exchange). Needed for the ureq 3.6 update, which would
+  otherwise compile in a second provider and make every kube client panic.
+  ring is no longer in the dependency tree.
+- The fallback for kubeconfigs that list the API server's own certificate as
+  their CA is no longer temporary: neither kube nor rustls plans to support
+  it, so flux9s keeps it (#363 watches upstream).
+- Dependency updates (kube 5.3, hyper-util, tokio, serde-saphyr and others).
+
+### Fixed
+- Clippy lints new in Rust 1.101 (`unnecessary_lazy_evaluations`, deprecated
+  rustls ring provider in tests).
+
 ## [1.5.7] - 2026-12-18
 
 ### Changed
