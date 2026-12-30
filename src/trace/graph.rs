@@ -257,6 +257,8 @@ pub enum RelationshipType {
     SourcedFrom,
     /// Owns (e.g., Kustomization owns a Deployment)
     Owns,
+    /// Depended on (`spec.dependsOn`): the object waits for this one
+    DependsOn,
 }
 
 /// A graph representing resource relationships

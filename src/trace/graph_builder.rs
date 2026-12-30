@@ -80,6 +80,9 @@ pub async fn build_resource_graph(
     // Discover upstream relationships (sources)
     discover_upstream_resources(client, &mut graph, &obj_value, namespace, &main_node_id).await?;
 
+    // What it waits for (`spec.dependsOn`), beside its source and manager
+    discover_dependencies(client, &mut graph, &obj_value, namespace, &main_node_id).await;
+
     // Discover downstream relationships (child resources)
     discover_downstream_resources(
         client,
@@ -216,6 +219,89 @@ async fn discover_upstream_resources(
     }
 
     Ok(())
+}
+
+/// Add each object `obj_value` depends on ([`crate::kube::dependencies`]) as
+/// a node above it, joined by a `DependsOn` edge. A dependency that doesn't
+/// exist yet — the usual reason for `DependencyNotReady` — gets a not-ready
+/// "not found" node; one that can't be read, an "unreadable" one.
+async fn discover_dependencies(
+    client: &kube::Client,
+    graph: &mut ResourceGraph,
+    obj_value: &Value,
+    namespace: &str,
+    from_node_id: &str,
+) {
+    let Some(kind) = obj_value
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(FluxResourceKind::parse_optional)
+    else {
+        return;
+    };
+    for dep in crate::kube::dependencies::depends_on(kind, obj_value, namespace) {
+        let id = graph_id(&dep.key);
+        if id == from_node_id {
+            continue;
+        }
+        let node = match fetch_dependency(client, &dep).await {
+            Ok(Some(value)) => {
+                create_graph_node_from_value(&value, &dep.key.namespace, NodeType::Chain)
+                    .map(|mut node| {
+                        // Keyed as `spec.dependsOn` names it, so the edge finds it.
+                        node.id = id.clone();
+                        node
+                    })
+                    .ok()
+            }
+            Ok(None) => Some(placeholder_node(&dep, Some(false), "not found")),
+            Err(e) => {
+                tracing::warn!("Graph: couldn't read dependency {id}: {e:#}");
+                Some(placeholder_node(&dep, None, "unreadable"))
+            }
+        };
+        if let Some(node) = node {
+            add_node_once(graph, node);
+            graph.add_edge(GraphEdge {
+                from: id,
+                to: from_node_id.to_string(),
+                relationship: RelationshipType::DependsOn,
+            });
+        }
+    }
+}
+
+/// The dependency's object, `None` if it doesn't exist.
+async fn fetch_dependency(
+    client: &kube::Client,
+    dep: &crate::kube::dependencies::Dependency,
+) -> Result<Option<Value>> {
+    let target = dep
+        .object_ref()
+        .context("no apiVersion to resolve the dependency's kind")?;
+    let api = crate::kube::objects::object_api(client, &target).await?;
+    match api.get_opt(&target.name).await? {
+        Some(obj) => Ok(Some(serde_json::to_value(obj)?)),
+        None => Ok(None),
+    }
+}
+
+/// A node for a dependency that couldn't be fetched.
+fn placeholder_node(
+    dep: &crate::kube::dependencies::Dependency,
+    ready: Option<bool>,
+    description: &str,
+) -> GraphNode {
+    GraphNode {
+        id: graph_id(&dep.key),
+        kind: dep.key.resource_type.clone(),
+        name: dep.key.name.clone(),
+        namespace: dep.key.namespace.clone(),
+        node_type: NodeType::Chain,
+        ready,
+        position: None,
+        description: Some(description.to_string()),
+    }
 }
 
 /// Discover downstream resources (workloads, ConfigMaps, Services, etc. created by this resource)
@@ -1140,6 +1226,62 @@ mod tests {
             (node.kind.as_str(), node.name.as_str()),
             ("Upstream", "podinfo")
         );
+    }
+
+    /// `spec.dependsOn` puts each dependency above the object with a
+    /// `DependsOn` edge: a Flux one as fetched (ready or not, in its own
+    /// namespace), a missing one as a not-ready "not found" node, and a
+    /// cluster-scoped CRD through discovery.
+    #[tokio::test]
+    async fn dependencies_sit_above_the_object_found_or_not() {
+        let crd = json!({"apiVersion": "apiextensions.k8s.io/v1",
+            "kind": "CustomResourceDefinition",
+            "metadata": {"name": "clusterissuers.cert-manager.io"}});
+        let infra = flux(
+            "Kustomization",
+            "apps",
+            "infra",
+            crate::kube::fake_api::ready(),
+        );
+        let cluster = FakeCluster::new([
+            infra,
+            flux("HelmRelease", "cert-manager", "cert-manager", json!({})),
+            crd,
+            flux(
+                "Kustomization",
+                "apps",
+                "certs",
+                json!({"spec": {"dependsOn": [
+                    {"name": "infra"},
+                    {"name": "not-there-yet"},
+                    {"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease",
+                     "name": "cert-manager", "namespace": "cert-manager"},
+                    {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+                     "name": "clusterissuers.cert-manager.io", "ready": false},
+                ]}}),
+            ),
+        ]);
+        let graph = build_resource_graph(&cluster.client(), "Kustomization", "apps", "certs")
+            .await
+            .unwrap();
+        assert_eq!(
+            upstream_edges(&graph),
+            [
+                "CustomResourceDefinition::clusterissuers.cert-manager.io -> Kustomization:apps:certs (DependsOn)",
+                "HelmRelease:cert-manager:cert-manager -> Kustomization:apps:certs (DependsOn)",
+                "Kustomization:apps:infra -> Kustomization:apps:certs (DependsOn)",
+                "Kustomization:apps:not-there-yet -> Kustomization:apps:certs (DependsOn)",
+            ]
+        );
+        let node = |id: &str| &graph.nodes[graph.node_index[id]];
+        assert_eq!(node("Kustomization:apps:infra").ready, Some(true));
+        let missing = node("Kustomization:apps:not-there-yet");
+        assert_eq!(missing.ready, Some(false));
+        assert_eq!(missing.description.as_deref(), Some("not found"));
+        let crd = node("CustomResourceDefinition::clusterissuers.cert-manager.io");
+        assert_eq!(crd.namespace, "");
+        assert_ne!(crd.description.as_deref(), Some("unreadable"));
+        assert_eq!(crd.node_type, NodeType::Chain);
     }
 
     /// An ArtifactGenerator's own graph shows what it is built from above it.

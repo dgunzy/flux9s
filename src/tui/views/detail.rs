@@ -239,7 +239,8 @@ fn push_dependencies_section<'a>(
                 Style::default().fg(theme.text_primary),
             ),
             Span::styled(
-                format!("{:<9}", dependency_check(dep)),
+                // One past the longest check ("readyExpr"), so a status never touches it.
+                format!("{:<10}", dependency_check(dep)),
                 Style::default().fg(theme.text_secondary),
             ),
         ];
@@ -578,6 +579,7 @@ mod tests {
              "name": "clusterissuers.cert-manager.io", "ready": false},
             {"apiVersion": "cluster.x-k8s.io/v1beta1", "kind": "Cluster", "name": "staging",
              "namespace": "capi", "readyExpr": "dep.status.ready"},
+            {"name": "gated", "readyExpr": "dep.status.ready"},
         ]}});
         let deps = dependencies::depends_on(FluxResourceKind::Kustomization, &ks, "apps");
         let ready_of = |key: &ResourceKey| match key.name.as_str() {
@@ -590,7 +592,7 @@ mod tests {
         push_dependencies_section(&mut lines, &deps, ready_of, &Theme::default());
         let text = rendered(&lines);
 
-        assert!(text[1].contains("Depends on (4)"));
+        assert!(text[1].contains("Depends on (5)"));
         let row = |needle: &str| text.iter().find(|l| l.contains(needle)).unwrap().clone();
         let infra = row("Kustomization/apps/infra");
         assert!(infra.contains("ready") && infra.ends_with("Ready"));
@@ -599,6 +601,11 @@ mod tests {
         assert!(crd.contains("exists") && !crd.contains("Ready"));
         let cluster = row("Cluster/capi/staging");
         assert!(cluster.contains("readyExpr") && !cluster.ends_with("Ready"));
+        let gated = row("Kustomization/apps/gated");
+        assert!(
+            gated.contains("readyExpr ") && gated.ends_with("Ready"),
+            "a status after readyExpr is spaced from it: {gated:?}"
+        );
     }
 
     #[test]

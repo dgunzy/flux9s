@@ -19,6 +19,7 @@
 
 use serde_json::Value;
 
+use crate::kube::objects::ObjectRef;
 use crate::models::FluxResourceKind;
 use crate::watcher::ResourceKey;
 
@@ -40,6 +41,30 @@ pub struct Dependency {
     /// The CEL expression that decides (or, with Flux's
     /// `AdditiveCELDependencyCheck` gate, adds to) readiness.
     pub ready_expr: Option<String>,
+}
+
+impl Dependency {
+    /// How to read the dependency: a Flux kind through its version fallback,
+    /// any other kind through discovery by its `apiVersion`. `None` when
+    /// neither identifies it (a foreign kind with no `apiVersion`).
+    pub fn object_ref(&self) -> Option<ObjectRef> {
+        let key = &self.key;
+        match (self.flux_kind, self.api_version.as_deref()) {
+            (Some(kind), _) => Some(ObjectRef {
+                kind: kind.as_str().to_string(),
+                namespace: key.namespace.clone(),
+                name: key.name.clone(),
+                api_version: None,
+            }),
+            (None, Some(api_version)) => Some(ObjectRef::native(
+                api_version,
+                &key.resource_type,
+                &key.namespace,
+                &key.name,
+            )),
+            (None, None) => None,
+        }
+    }
 }
 
 /// The dependencies `obj` (a `kind` in `namespace`) declares, in order.

@@ -209,6 +209,7 @@ fn edge_color(relationship: RelationshipType, theme: &Theme) -> Color {
         RelationshipType::SourcedFrom => theme.status_ready,
         RelationshipType::ManagedBy => theme.text_primary,
         RelationshipType::Owns => theme.text_label,
+        RelationshipType::DependsOn => theme.status_pending,
     }
 }
 
@@ -726,7 +727,10 @@ fn render_node_text(
             .title(Span::styled(" ▸ ", focus_style));
     }
 
-    // Render the outer block
+    // Render the outer block over a cleared area: a Block only draws its
+    // border, so a connector routed behind the node (stacked siblings in a
+    // narrow terminal) would otherwise show through between its lines.
+    f.render_widget(ratatui::widgets::Clear, node_area);
     f.render_widget(block, node_area);
 
     // Get inner area (inside the border)
@@ -998,6 +1002,49 @@ mod tests {
             })
             .unwrap();
         assert_eq!(terminal.backend().buffer()[junction].symbol(), "┬");
+    }
+
+    /// When an upstream row doesn't fit and its nodes stack, the connectors
+    /// from the upper ones run behind the lower ones: they must not show
+    /// through inside any node's border.
+    #[test]
+    fn connectors_never_show_through_a_node() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let mut graph = ResourceGraph::new();
+        graph.add_node(node("object", NodeType::Object, None));
+        for i in 0..5 {
+            let id = format!("dependency-{i}");
+            graph.add_node(node(&id, NodeType::Chain, Some("not found")));
+            graph.add_edge(GraphEdge {
+                from: id,
+                to: "object".into(),
+                relationship: RelationshipType::DependsOn,
+            });
+        }
+        let (width, height) = (40, 80);
+        graph.calculate_layout(width, height);
+
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|f| {
+                render_graph_nodes_and_edges(f, f.area(), &graph, 0, None, None, &Theme::default())
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        for node in &graph.nodes {
+            let (x, y) = node.position.unwrap();
+            let (w, h) = (node.render_width(width), node.render_height());
+            for row in y + 1..y + h - 1 {
+                for col in x + 1..x + w - 1 {
+                    assert_ne!(
+                        buffer[(col, row)].symbol(),
+                        "│",
+                        "a connector shows through {} at ({col}, {row})",
+                        node.id
+                    );
+                }
+            }
+        }
     }
 
     #[test]
