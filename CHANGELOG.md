@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.8] - 2026-12-30
+
+### Changed
+- Version bump to 1.5.8
+
 ### Changed
 - TLS now uses the aws-lc-rs crypto provider instead of ring, matching what
   rustls and ureq default to (ring is deprecated in rustls for lacking
