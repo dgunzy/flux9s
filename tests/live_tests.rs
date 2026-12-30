@@ -1386,7 +1386,24 @@ async fn app_trees_follow_inventories_sources_and_pods() {
             ResourceKey::new("Kustomization", ns, "not-created-yet"),
         ],
     };
-    let (snapshot, shape) = resolve(&client, &request).await;
+    // `apps` is last in the example's dependsOn chain (infra-controllers →
+    // infra-configs → apps), so on a fresh cluster it can still be waiting
+    // when the suite starts: wait until it has applied its HelmRelease.
+    let (snapshot, shape) = eventually("the apps Kustomization's applied HelmRelease", 300, || {
+        let client = client.clone();
+        let request = request.clone();
+        async move {
+            let (snapshot, shape) = resolve(&client, &request).await;
+            snapshot
+                .rows
+                .iter()
+                .any(|r| {
+                    r.depth == 1 && r.role == AppRole::Applied && r.object.kind == "HelmRelease"
+                })
+                .then_some((snapshot, shape))
+        }
+    })
+    .await;
     // A root that doesn't exist yet is shown, and watched to expand later.
     let missing = snapshot
         .rows
