@@ -652,6 +652,31 @@ async fn find_by_name_searches_every_namespace() {
     );
 }
 
+/// #320: the graph shows what a Kustomization waits for — the dev cluster's
+/// `infra-controllers → infra-configs → apps` dependsOn chain — as a
+/// `DependsOn` edge from the dependency into the object.
+#[tokio::test]
+#[ignore = "requires the flux9s-simple dev cluster"]
+async fn graph_shows_what_a_kustomization_depends_on() {
+    use flux9s::trace::{NodeType, RelationshipType};
+    let client = client_for(&simple_context()).await;
+    let graph =
+        flux9s::trace::build_resource_graph(&client, "Kustomization", "flux-resources", "apps")
+            .await
+            .unwrap_or_else(|e| panic!("graph failed: {e:#}"));
+    let dependency = "Kustomization:flux-resources:infra-configs";
+    assert!(
+        graph.edges.iter().any(|e| e.from == dependency
+            && e.to == "Kustomization:flux-resources:apps"
+            && e.relationship == RelationshipType::DependsOn),
+        "{:?}",
+        graph.edges
+    );
+    let node = &graph.nodes[graph.node_index[dependency]];
+    assert_eq!(node.node_type, NodeType::Chain);
+    assert_ne!(node.description.as_deref(), Some("not found"));
+}
+
 /// #266: `g` on a pod opens its manager's graph focused on the Deployment
 /// the manager applied, listed in the workload group.
 #[tokio::test]

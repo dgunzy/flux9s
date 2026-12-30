@@ -23,6 +23,12 @@ ArtifactGenerator and the sources it reads, in whatever namespaces they live.
 The Flux object that applied the resource (a parent Kustomization) sits
 beside its source as its manager.
 
+What the resource waits for (`spec.dependsOn`) sits beside them too, joined by
+a connector in the pending color: another Kustomization or HelmRelease, or
+for a ResourceSet any kind (a CRD, a Secret). A dependency that doesn't exist
+yet still gets a node, marked **not found**, since that is the usual reason for
+`DependencyNotReady`.
+
 - `j` / `k` move the focus between nodes; the view follows it.
 - `Enter` opens the focused node; `y` / `d` show its YAML / describe output.
 - `Esc` returns to the graph from anything you opened there.

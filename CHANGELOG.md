@@ -8,11 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The graph (`g`) shows what a Kustomization, HelmRelease, or ResourceSet
+  depends on (`spec.dependsOn`): each dependency beside its source and
+  manager, joined by a connector in the pending color, including other kinds
+  (a ResourceSet's CRD or Secret) and dependencies that don't exist yet,
+  marked "not found" (#320).
 - The detail view of a Kustomization, HelmRelease, or ResourceSet lists its
   `spec.dependsOn`: each dependency, how it is checked (`ready`, `exists`, or
   `readyExpr`), and whether a watched Flux dependency is Ready. Entries on
   other kinds (Flux 2.11's proposed `apiVersion` / `kind`, fluxcd/flux2#5988)
   are read already (#320).
+
+### Fixed
+- Graph connectors no longer show through nodes: when siblings stack in a
+  narrow terminal (or Flux resources a ResourceSet produced stack under it),
+  a connector routed behind a node drew a stray `│` inside its box.
 
 ### Changed
 - Live tests and dev clusters run one pinned Kubernetes (1.37.0) on both kind
