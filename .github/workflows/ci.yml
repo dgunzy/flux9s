@@ -102,7 +102,13 @@ jobs:
   build:
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # macOS runners are scarce: on main and PRs a macOS failure (or a lost
+    # runner) must not fail CI. It is not a required check either, so a job
+    # still queued for a runner doesn't block merging or Dependabot auto-merge.
+    # release.yml builds macOS without this, so a release still needs the binary.
+    continue-on-error: ${{ matrix.optional || false }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -116,6 +122,7 @@ jobs:
           - os: macos-latest
             name: macOS
             target: aarch64-apple-darwin
+            optional: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
