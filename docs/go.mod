@@ -12,4 +12,4 @@ go 1.21
 // `hugo mod npm pack && npm install` (the theme's Bootstrap / Font Awesome
 // come from npm), and bump hugo-version in docs.yml to a Hugo release the
 // docsy release notes list as supported.
-require github.com/docsy/docsy/theme v0.18.0
+require github.com/docsy/docsy/theme v0.19.0

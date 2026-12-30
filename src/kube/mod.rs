@@ -14,6 +14,7 @@
 pub mod api;
 pub mod app;
 pub mod conditions;
+pub mod dependencies;
 pub mod discovery;
 pub mod events;
 #[cfg(test)]

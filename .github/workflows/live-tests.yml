@@ -32,7 +32,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  KIND_VERSION: v0.30.0
+  # Bump with NODE_IMAGE in scripts/dev-clusters.sh (node images are built
+  # per kind release) and KIND_SHA256 (the release's kind-linux-amd64.sha256sum).
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
   # kind pulls images and starts controllers from cold — give the script's
   # readiness waits CI-appropriate headroom (defaults are tuned for warm
   # local Docker).
@@ -73,6 +76,7 @@ jobs:
           # our pinned version deterministically replaces it.
           sudo curl -fsSLo /usr/local/bin/kind \
             "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  /usr/local/bin/kind" | sha256sum -c -
           sudo chmod +x /usr/local/bin/kind
           kind version
           # kubectl, helm, and envsubst ship on ubuntu-latest runners

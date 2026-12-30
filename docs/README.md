@@ -6,8 +6,8 @@ This directory contains the Hugo-based documentation site for flux9s, using the 
 
 ### Prerequisites
 
-- [Hugo Extended](https://gohugo.io/installation/) — the docs workflow pins
-  0.166.0, the newest release docsy 0.18 supports (0.160.1 minimum)
+- [Hugo](https://gohugo.io/installation/) (standard edition) — the docs
+  workflow pins 0.173.2; docsy 0.19 needs 0.173.1 or later
 - [Go](https://go.dev/doc/install) 1.21 or later (Hugo fetches the docsy theme module)
 - [Node.js](https://nodejs.org/) 24 (npm installs Dart Sass, Bootstrap, and Font Awesome)
 

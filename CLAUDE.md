@@ -338,7 +338,7 @@ Commands can provide interactive selection menus using the `CommandSubmenu` trai
   Open a PR so CI validates the bump before it lands.
 - **Docs-site toolchain pins are also hand-managed.** Two more things Dependabot
   cannot track, both in `.github/workflows/docs.yml` / `docs/go.mod`:
-  - `hugo-version: '0.166.0'` — an action *input*, invisible to Dependabot.
+  - `hugo-version: '0.173.2'` — an action *input*, invisible to Dependabot.
   - `require github.com/docsy/docsy/theme vX.Y.Z` in `docs/go.mod` — the Hugo
     theme is referenced only from `docs/config.toml`, so **`go mod tidy` (and
     `hugo mod tidy`) delete the require line** and Hugo then floats the theme

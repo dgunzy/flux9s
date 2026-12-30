@@ -1,10 +1,11 @@
 //! Resource detail view rendering
 
 use crate::kube::conditions;
+use crate::kube::dependencies::{self, Dependency};
 use crate::models::FluxResourceKind;
 use crate::models::flux_resource_kind::field_names;
 use crate::tui::theme::Theme;
-use crate::watcher::ResourceState;
+use crate::watcher::{ResourceKey, ResourceState};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -194,6 +195,65 @@ fn push_steps_section<'a>(lines: &mut Vec<Line<'a>>, steps: &[StepInfo], theme: 
     }
 }
 
+/// How a dependency is checked, as its API evaluates it.
+fn dependency_check(dep: &Dependency) -> &'static str {
+    match (dep.ready, dep.ready_expr.is_some()) {
+        (false, _) => "exists",
+        (true, false) => "ready",
+        (true, true) => "readyExpr",
+    }
+}
+
+/// Append the "Depends on" section (`spec.dependsOn`, see
+/// [`dependencies::depends_on`]). `ready_of` gives a watched Flux
+/// dependency's Ready state, shown beside it; others show none.
+fn push_dependencies_section<'a>(
+    lines: &mut Vec<Line<'a>>,
+    deps: &[Dependency],
+    ready_of: impl Fn(&ResourceKey) -> Option<bool>,
+    theme: &Theme,
+) {
+    if deps.is_empty() {
+        return;
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![Span::styled(
+        format!("Depends on ({}): ", deps.len()),
+        Style::default().fg(theme.text_label),
+    )]));
+
+    let target = |dep: &Dependency| {
+        let key = &dep.key;
+        if key.namespace.is_empty() {
+            format!("{}/{}", key.resource_type, key.name)
+        } else {
+            format!("{}/{}/{}", key.resource_type, key.namespace, key.name)
+        }
+    };
+    let width = deps.iter().map(|d| target(d).len()).max().unwrap_or(0);
+    for dep in deps {
+        let mut spans = vec![
+            Span::raw("  "),
+            Span::styled(
+                format!("{:<width$}  ", target(dep)),
+                Style::default().fg(theme.text_primary),
+            ),
+            Span::styled(
+                format!("{:<9}", dependency_check(dep)),
+                Style::default().fg(theme.text_secondary),
+            ),
+        ];
+        if dep.flux_kind.is_some() {
+            match ready_of(&dep.key) {
+                Some(true) => spans.push(Span::styled("Ready", theme.status_ready_style())),
+                Some(false) => spans.push(Span::styled("Not ready", theme.status_error_style())),
+                None => {}
+            }
+        }
+        lines.push(Line::from(spans));
+    }
+}
+
 /// Render the resource detail view
 pub fn render_resource_detail(
     f: &mut Frame,
@@ -345,6 +405,13 @@ pub fn render_resource_detail(
             if kind == FluxResourceKind::ResourceSet {
                 push_steps_section(&mut lines, &extract_resource_set_steps(obj), theme);
             }
+
+            push_dependencies_section(
+                &mut lines,
+                &dependencies::depends_on(kind, obj, &resource.namespace),
+                |key| state.get(&key.to_key_string()).and_then(|info| info.ready),
+                theme,
+            );
         }
     }
 
@@ -493,5 +560,51 @@ mod tests {
         let post_row = text.iter().find(|l| l.contains("3. post-deploy")).unwrap();
         assert!(post_row.contains("pending"));
         assert!(post_row.contains("timeout 5m"));
+    }
+
+    fn rendered(lines: &[Line<'_>]) -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn dependencies_section_lists_targets_checks_and_watched_readiness() {
+        let ks = serde_json::json!({"spec": {"dependsOn": [
+            {"name": "infra"},
+            {"name": "configs", "namespace": "platform"},
+            {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+             "name": "clusterissuers.cert-manager.io", "ready": false},
+            {"apiVersion": "cluster.x-k8s.io/v1beta1", "kind": "Cluster", "name": "staging",
+             "namespace": "capi", "readyExpr": "dep.status.ready"},
+        ]}});
+        let deps = dependencies::depends_on(FluxResourceKind::Kustomization, &ks, "apps");
+        let ready_of = |key: &ResourceKey| match key.name.as_str() {
+            "infra" => Some(true),
+            "configs" => Some(false),
+            // A Flux-looking answer for a non-Flux kind must not be shown.
+            _ => Some(true),
+        };
+        let mut lines = Vec::new();
+        push_dependencies_section(&mut lines, &deps, ready_of, &Theme::default());
+        let text = rendered(&lines);
+
+        assert!(text[1].contains("Depends on (4)"));
+        let row = |needle: &str| text.iter().find(|l| l.contains(needle)).unwrap().clone();
+        let infra = row("Kustomization/apps/infra");
+        assert!(infra.contains("ready") && infra.ends_with("Ready"));
+        assert!(row("Kustomization/platform/configs").ends_with("Not ready"));
+        let crd = row("CustomResourceDefinition/clusterissuers.cert-manager.io");
+        assert!(crd.contains("exists") && !crd.contains("Ready"));
+        let cluster = row("Cluster/capi/staging");
+        assert!(cluster.contains("readyExpr") && !cluster.ends_with("Ready"));
+    }
+
+    #[test]
+    fn no_dependencies_section_without_depends_on() {
+        let mut lines = Vec::new();
+        push_dependencies_section(&mut lines, &[], |_| Some(true), &Theme::default());
+        assert!(lines.is_empty());
     }
 }

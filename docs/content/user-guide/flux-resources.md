@@ -61,6 +61,19 @@ detail view (`Enter`): each step's phase (done, applying, failed, or pending)
 live from the reconciliation status, its resource count, template marker,
 and timeout.
 
+## Dependencies
+
+The detail view (`Enter`) of a Kustomization, HelmRelease, or ResourceSet
+lists its `spec.dependsOn` under **Depends on**: each dependency, how it is
+checked (`ready`, `exists` for `ready: false`, or `readyExpr`), and — for a
+Flux object flux9s is watching — whether it is Ready right now. That is the
+first place to look when an object waits with `DependencyNotReady`.
+
+ResourceSets can depend on any kind (a CRD, a Secret, another ResourceSet).
+Kustomization and HelmRelease entries are read the same way, so dependencies
+on other kinds (`apiVersion` / `kind` in `dependsOn`, proposed for Flux 2.11)
+show up as soon as Flux supports them.
+
 ## HelmRelease charts
 
 A HelmRelease's CHART column shows its chart: the chart name, or for an

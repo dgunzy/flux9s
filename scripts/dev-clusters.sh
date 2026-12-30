@@ -10,8 +10,9 @@
 #           a lightweight VM, no Docker needed. Default when `container` is
 #           installed (`brew install container && container system start`).
 #   kind  — kind on Docker. Default everywhere else, including CI.
-# Both run the same kindest/node image, and the kubeconfig context is the
-# cluster name either way (flux9s-simple, …), so tests don't care which.
+# Both run the same kindest/node image (NODE_IMAGE below: each tool's default
+# drifts with its own release), and the kubeconfig context is the cluster name
+# either way (flux9s-simple, …), so tests don't care which.
 # Apple nodes get FLUX9S_DEV_CPUS (default 2) and FLUX9S_DEV_MEMORY (default 3g).
 #
 # Creates three clearly-named clusters:
@@ -52,7 +53,7 @@ STRESS_CLUSTER="flux9s-stress"
 LEGACY_CLUSTER="flux9s-legacy"
 
 FLUX_OPERATOR_CHART="oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator"
-FLUX_OPERATOR_VERSION="0.62.0"
+FLUX_OPERATOR_VERSION="0.66.0"
 DEPLOY_WAIT_TIMEOUT="${FLUX9S_DEV_DEPLOY_WAIT_TIMEOUT:-5s}"
 CRD_WAIT_RETRIES="${FLUX9S_DEV_CRD_WAIT_RETRIES:-5}"
 CRD_WAIT_SLEEP_SECONDS="${FLUX9S_DEV_CRD_WAIT_SLEEP_SECONDS:-3}"
@@ -67,6 +68,10 @@ fi
 PROVIDER="$FLUX9S_DEV_PROVIDER"
 NODE_CPUS="${FLUX9S_DEV_CPUS:-2}"
 NODE_MEMORY="${FLUX9S_DEV_MEMORY:-3g}"
+# Kubernetes for every dev cluster: the newest minor Flux 2.10 supports
+# (1.35-1.37), from the kind release pinned in .github/workflows/live-tests.yml
+# (images are built per kind release). Override with FLUX9S_DEV_NODE_IMAGE.
+NODE_IMAGE="${FLUX9S_DEV_NODE_IMAGE:-kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MANIFEST_DIR="${SCRIPT_DIR}/dev-manifests"
@@ -332,10 +337,11 @@ create_cluster() {
     case "$PROVIDER" in
         apple)
             container cluster create --name "$name" \
-                --cpus "$NODE_CPUS" --memory "$NODE_MEMORY"
+                --cpus "$NODE_CPUS" --memory "$NODE_MEMORY" \
+                --node-image "docker.io/$NODE_IMAGE"
             ;;
         kind)
-            kind create cluster --name "$name" --wait 60s
+            kind create cluster --name "$name" --image "$NODE_IMAGE" --wait 60s
             kubectl config delete-context "$name" &>/dev/null || true
             kubectl config rename-context "kind-${name}" "$name" >/dev/null
             ;;
